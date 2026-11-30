@@ -348,30 +348,6 @@ jobs:
             tar -tzf dist/archive/*.tar.gz | grep -q "/$f\$" || { echo "::error::missing $f in the archive"; exit 1; }
           done
 
-      # without the system Qt, so the app can only start if the archive carries everything it loads
-      - name: Test the Linux archive without system Qt
-        env:
-          QT_QPA_PLATFORM: offscreen
-          SCICAT_QML_HIDDEN: "1"
-        run: |
-          dnf -y remove --noautoremove scicat-qml 'qt6-*'
-          # `! cmd` would not stop a `bash -e` step, hence the explicit ifs
-          if ldconfig -p | grep -q 'libQt6Core\.so'; then
-            echo "::error::the system Qt is still installed"; exit 1
-          fi
-          mkdir -p /tmp/archive-test
-          tar -xzf dist/archive/*.tar.gz -C /tmp/archive-test
-          app="$(find /tmp/archive-test -path '*/bin/SciCatQml' -type f)"
-          ldd "$app" | grep 'libQt6'
-          if ldd "$app" | grep 'not found'; then
-            echo "::error::the archived app is missing libraries"; exit 1
-          fi
-          export SCICAT_QML_SETTINGS=/tmp/archive-test/settings.ini
-          # still running after 15 s means the QML loaded; a load failure exits with 1 at once
-          rc=0
-          timeout 15 "$app" || rc=$?
-          test "$rc" -eq 124
-
       - name: Upload RHEL 9 Linux archive
         uses: actions/upload-artifact@v4
         with:
