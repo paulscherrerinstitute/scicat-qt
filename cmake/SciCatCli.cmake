@@ -5,6 +5,10 @@ option(SCICAT_BUNDLE_CLI "Download scicat-cli and install it together with SciCa
 set(SCICAT_CLI_VERSION "3.1.0" CACHE STRING "scicat-cli release to bundle")
 set(SCICAT_CLI_SHA256 "" CACHE STRING "SHA256 of the scicat-cli asset (only needed for versions without a built-in checksum)")
 set(SCICAT_CLI_LOCAL_EXECUTABLE "" CACHE FILEPATH "Bundle this scicat-cli executable instead of downloading a release asset")
+# the application target the CLI is shipped with (the Qt Quick app sets this before including the file)
+if(NOT SCICAT_CLI_TARGET)
+  set(SCICAT_CLI_TARGET SciCat)
+endif()
 
 if(NOT SCICAT_BUNDLE_CLI)
   return()
@@ -93,9 +97,9 @@ else()
 endif()
 
 if(APPLE)
-  # SciCat.app/Contents/MacOS, next to the SciCat executable
-  add_custom_command(TARGET SciCat POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy "${SCICAT_CLI_EXECUTABLE}" "$<TARGET_FILE_DIR:SciCat>/${_scicat_cli_exe}"
+  # <App>.app/Contents/MacOS, next to the application executable
+  add_custom_command(TARGET ${SCICAT_CLI_TARGET} POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy "${SCICAT_CLI_EXECUTABLE}" "$<TARGET_FILE_DIR:${SCICAT_CLI_TARGET}>/${_scicat_cli_exe}"
   )
 elseif(WIN32)
   install(PROGRAMS "${SCICAT_CLI_EXECUTABLE}" DESTINATION bin)
