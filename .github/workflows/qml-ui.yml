@@ -313,24 +313,69 @@ jobs:
           test "$(readlink -f /usr/bin/SciCatQml)" = /opt/scicat-qml/bin/SciCatQml
           test -x /opt/scicat-qml/libexec/scicat/scicat-cli
 
-      # the bare executables for machines where the RPM cannot be installed; they need the qt6 packages from dnf.
-      # A tarball, because the artifact zip would drop the executable bits.
-      - name: Package executables
-        run: |
-          binary_name="scicat-qml-${{ steps.version.outputs.version }}-rhel9-x86_64-bin"
-          mkdir -p "dist/$binary_name"
-          cp build/qml-package/src/app/SciCatQml build/qml-package/src/app/scicat-cli "dist/$binary_name/"
-          test -x "dist/$binary_name/SciCatQml"
-          test -x "dist/$binary_name/scicat-cli"
-          tar -C dist -czf "dist/$binary_name.tar.gz" "$binary_name"
-          tar -tzvf "dist/$binary_name.tar.gz"
-
       - name: Upload RHEL 9 package
         uses: actions/upload-artifact@v4
         with:
           name: SciCatQml-rhel9-rpm
-          path: |
-            dist/*.rpm
-            dist/*-bin.tar.gz
+          path: dist/*.rpm
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
+
+      # relocatable archive with its own Qt (libraries, plugins, QML modules), like the Widgets release archive:
+      # unpack anywhere and run bin/SciCatQml, no root and no qt6 packages needed
+      - name: Configure Linux archive
+        run: |
+          cmake -S qml-ui -B build/qml-archive -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/ \
+            -DSCICAT_QML_TESTS=OFF \
+            -DSCICAT_BUNDLE_QT_RUNTIME=ON \
+            -DSCICAT_BUNDLE_CLI=ON \
+            -DSCICAT_PACKAGE_GENERATORS=TGZ \
+            -DSCICAT_PACKAGE_SUFFIX=rhel9-x86_64 \
+            -DSCICAT_VERSION="${{ steps.version.outputs.version }}"
+
+      - name: Build Linux archive
+        run: |
+          cmake --build build/qml-archive --parallel
+          cmake --build build/qml-archive --target package
+          mkdir -p dist/archive
+          find build/qml-archive -maxdepth 1 -type f -name '*.tar.gz' -exec mv {} dist/archive/ \;
+          test -n "$(find dist/archive -maxdepth 1 -type f -name '*.tar.gz' -print -quit)"
+          tar -tzf dist/archive/*.tar.gz | sed -n '1,40p'
+          for f in bin/SciCatQml bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
+                   plugins/platforms/libqxcb.so qml/QtQuick/Controls/Material/qmldir; do
+            tar -tzf dist/archive/*.tar.gz | grep -q "/$f\$" || { echo "::error::missing $f in the archive"; exit 1; }
+          done
+
+      # without the system Qt, so the app can only start if the archive carries everything it loads
+      - name: Test the Linux archive without system Qt
+        env:
+          QT_QPA_PLATFORM: offscreen
+          SCICAT_QML_HIDDEN: "1"
+        run: |
+          dnf -y remove --noautoremove scicat-qml 'qt6-*'
+          # `! cmd` would not stop a `bash -e` step, hence the explicit ifs
+          if ldconfig -p | grep -q 'libQt6Core\.so'; then
+            echo "::error::the system Qt is still installed"; exit 1
+          fi
+          mkdir -p /tmp/archive-test
+          tar -xzf dist/archive/*.tar.gz -C /tmp/archive-test
+          app="$(find /tmp/archive-test -path '*/bin/SciCatQml' -type f)"
+          ldd "$app" | grep 'libQt6'
+          if ldd "$app" | grep 'not found'; then
+            echo "::error::the archived app is missing libraries"; exit 1
+          fi
+          export SCICAT_QML_SETTINGS=/tmp/archive-test/settings.ini
+          # still running after 15 s means the QML loaded; a load failure exits with 1 at once
+          rc=0
+          timeout 15 "$app" || rc=$?
+          test "$rc" -eq 124
+
+      - name: Upload RHEL 9 Linux archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: SciCatQml-rhel9-linux-archive
+          path: dist/archive/*.tar.gz
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
