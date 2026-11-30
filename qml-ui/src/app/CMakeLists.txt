@@ -73,6 +73,37 @@ install(TARGETS scicat_qml
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
+if(SCICAT_BUNDLE_QT_RUNTIME AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    foreach(dir IN ITEMS SCICAT_BUNDLED_QT_LIBRARY_DIR SCICAT_BUNDLED_QT_PLUGIN_DIR SCICAT_BUNDLED_QT_QML_DIR)
+        if(NOT IS_DIRECTORY "${${dir}}")
+            message(FATAL_ERROR "${dir} must point to an existing directory (is: '${${dir}}')")
+        endif()
+    endforeach()
+
+    # DT_RPATH, not DT_RUNPATH: only DT_RPATH also applies to the libraries of plugins loaded later (platform,
+    # Quick Controls styles), so they find the bundled Qt instead of the system's
+    set_target_properties(scicat_qml PROPERTIES
+        INSTALL_RPATH "$ORIGIN/../lib"
+    )
+    target_link_options(scicat_qml PRIVATE "LINKER:--disable-new-dtags")
+
+    install(DIRECTORY "${SCICAT_BUNDLED_QT_LIBRARY_DIR}/"
+        DESTINATION lib
+        FILES_MATCHING PATTERN "libQt6*.so*"
+    )
+    install(DIRECTORY "${SCICAT_BUNDLED_QT_PLUGIN_DIR}/"
+        DESTINATION plugins
+        FILES_MATCHING PATTERN "*.so"
+    )
+    install(DIRECTORY "${SCICAT_BUNDLED_QT_QML_DIR}/"
+        DESTINATION qml
+    )
+    # points Qt at ../plugins and ../qml
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/qt.conf"
+        DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+endif()
+
 # SCICAT_BUNDLE_CLI=ON: download scicat-cli (checksum-verified) and ship it next to the app, as the Widgets app does
 set(SCICAT_CLI_TARGET scicat_qml)
 include("${PROJECT_SOURCE_DIR}/../cmake/SciCatCli.cmake")
