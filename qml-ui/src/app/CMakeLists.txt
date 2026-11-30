@@ -76,3 +76,12 @@ install(TARGETS scicat_qml
 # SCICAT_BUNDLE_CLI=ON: download scicat-cli (checksum-verified) and ship it next to the app, as the Widgets app does
 set(SCICAT_CLI_TARGET scicat_qml)
 include("${PROJECT_SOURCE_DIR}/../cmake/SciCatCli.cmake")
+
+# Linux packages install under their own prefix (/opt/scicat-qml) and put a symlink on the PATH. The app resolves
+# the symlink (/proc/self/exe), so it still finds the bundled scicat-cli in <prefix>/libexec/scicat.
+if(SCICAT_QML_INSTALL_LAUNCHER AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(scicat_launcher "${CMAKE_CURRENT_BINARY_DIR}/launcher/SciCatQml")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/launcher")
+    file(CREATE_LINK "${CMAKE_INSTALL_FULL_BINDIR}/SciCatQml" "${scicat_launcher}" SYMBOLIC)
+    install(FILES "${scicat_launcher}" DESTINATION /usr/bin)
+endif()

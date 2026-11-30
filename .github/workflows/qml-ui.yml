@@ -243,3 +243,80 @@ jobs:
           path: scicat-qml-*-windows-x86_64.zip
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
+
+  package-rhel9:
+    name: Package Qt Quick UI (RHEL 9 x86_64)
+    runs-on: ubuntu-24.04
+    container:
+      image: almalinux:9
+    timeout-minutes: 45
+    steps:
+      - name: Install build dependencies
+        run: |
+          dnf -y install dnf-plugins-core epel-release
+          dnf config-manager --set-enabled crb
+          dnf -y --setopt=install_weak_deps=False install \
+            cmake \
+            gcc-c++ \
+            git \
+            ninja-build \
+            qt6-qtbase-devel \
+            qt6-qtdeclarative-devel \
+            qt6-qtsvg-devel \
+            rpm-build
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --merged HEAD --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          version="${tag#v}"
+          echo "version=${version:-0.0.0}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure
+        run: |
+          cmake -S qml-ui -B build/qml-package -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/opt/scicat-qml \
+            -DSCICAT_QML_TESTS=OFF \
+            -DSCICAT_QML_INSTALL_LAUNCHER=ON \
+            -DSCICAT_BUNDLE_CLI=ON \
+            -DSCICAT_PACKAGE_SUFFIX=rhel9-x86_64 \
+            -DSCICAT_PACKAGE_RELEASE="0.ci.${GITHUB_RUN_NUMBER}.el9" \
+            -DSCICAT_VERSION="${{ steps.version.outputs.version }}"
+
+      - name: Build
+        run: cmake --build build/qml-package --parallel
+
+      - name: Build RPM
+        run: |
+          cmake --build build/qml-package --target package
+          mkdir -p dist
+          find build/qml-package -maxdepth 1 -type f -name '*.rpm' -exec mv {} dist/ \;
+          test -n "$(find dist -maxdepth 1 -type f -name '*.rpm' -print -quit)"
+          rpm -qpi dist/*.rpm
+          rpm -qpl dist/*.rpm
+          rpm -qpR dist/*.rpm
+          rpm -qpl dist/*.rpm | grep -qx '/opt/scicat-qml/bin/SciCatQml'
+          rpm -qpl dist/*.rpm | grep -qx '/opt/scicat-qml/libexec/scicat/scicat-cli'
+          rpm -qpl dist/*.rpm | grep -qx '/usr/bin/SciCatQml'
+
+      # installs on the plain image, so a missing run-time dependency fails here and not on a user's machine
+      - name: Test installing the RPM
+        run: |
+          dnf -y install dist/*.rpm
+          test "$(readlink -f /usr/bin/SciCatQml)" = /opt/scicat-qml/bin/SciCatQml
+          test -x /opt/scicat-qml/libexec/scicat/scicat-cli
+
+      - name: Upload RHEL 9 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: SciCatQml-rhel9-rpm
+          path: dist/*.rpm
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
