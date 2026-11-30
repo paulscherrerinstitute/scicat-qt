@@ -110,3 +110,136 @@ jobs:
             build/qml-ui/scenario-runs
             build/qml-ui/Testing/Temporary/LastTest.log
           retention-days: 7
+
+  # Installable packages of the Qt Quick UI, kept as workflow artifacts (the release only publishes the Widgets app).
+  package-macos:
+    name: Package Qt Quick UI (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          brew update
+          brew install cmake ninja qt
+          echo "$(brew --prefix qt)/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve version
+        id: version
+        run: |
+          tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --merged HEAD --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          version="${tag#v}"
+          echo "version=${version:-0.0.0}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure
+        run: |
+          cmake -S qml-ui -B build/qml-package -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt)" \
+            -DSCICAT_QML_TESTS=OFF \
+            -DSCICAT_BUNDLE_CLI=ON \
+            -DSCICAT_VERSION="${{ steps.version.outputs.version }}"
+
+      - name: Build
+        run: cmake --build build/qml-package --parallel
+
+      - name: Package app bundle
+        run: |
+          app_path="build/qml-package/src/app/SciCatQml.app"
+          artifact_name="scicat-qml-${{ steps.version.outputs.version }}-macos-arm64"
+
+          test -d "$app_path"
+          test -x "$app_path/Contents/MacOS/scicat-cli"
+          # -qmldir: scan the QML sources so the imported Qt Quick modules are deployed too
+          macdeployqt "$app_path" -qmldir=qml-ui/src -verbose=2
+          test -d "$app_path/Contents/Resources/qml/QtQuick"
+          codesign --force --deep --sign - "$app_path"
+          codesign --verify --deep --strict --verbose=2 "$app_path"
+          ditto -c -k --keepParent "$app_path" "${artifact_name}.zip"
+
+      - name: Upload macOS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: SciCatQml-macos-arm64
+          path: scicat-qml-*-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
+
+  package-windows:
+    name: Package Qt Quick UI (Windows x86_64)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      # same Qt as the Widgets Windows build in release.yml, so both share the cached installation
+      QT_VERSION: "6.10.3"
+      QT_ARCH: win64_msvc2022_64
+      QT_ROOT: C:\Qt
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --merged HEAD --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          version="${tag#v}"
+          echo "version=${version:-0.0.0}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Qt
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\Qt
+          key: qt-${{ runner.os }}-${{ env.QT_VERSION }}-${{ env.QT_ARCH }}
+
+      - name: Install Qt
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install "aqtinstall>=3.1,<4"
+          python -m aqt install-qt windows desktop $env:QT_VERSION $env:QT_ARCH --outputdir $env:QT_ROOT
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure
+        run: |
+          $qtDir = (Get-ChildItem "$env:QT_ROOT\$env:QT_VERSION" -Directory | Select-Object -First 1).FullName
+          "$qtDir\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          cmake -S qml-ui -B build/qml-package -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_CXX_COMPILER=cl `
+            -DCMAKE_PREFIX_PATH="$qtDir" `
+            -DSCICAT_QML_TESTS=OFF `
+            -DSCICAT_BUNDLE_CLI=ON `
+            -DSCICAT_VERSION="${{ steps.version.outputs.version }}"
+
+      - name: Build
+        run: cmake --build build/qml-package --parallel
+
+      - name: Package
+        run: |
+          $artifactName = "scicat-qml-${{ steps.version.outputs.version }}-windows-x86_64"
+          cmake --install build/qml-package --prefix "dist/$artifactName"
+          # --qmldir: scan the QML sources so the imported Qt Quick modules are deployed too
+          windeployqt --release --no-translations --qmldir qml-ui/src "dist/$artifactName/bin/SciCatQml.exe"
+          foreach ($f in @("SciCatQml.exe", "scicat-cli.exe", "imageformats/qsvg.dll", "qml/QtQuick")) {
+            if (-not (Test-Path "dist/$artifactName/bin/$f")) { throw "missing $f in the Windows package" }
+          }
+          Compress-Archive -Path "dist/$artifactName" -DestinationPath "$artifactName.zip"
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: SciCatQml-windows-x86_64
+          path: scicat-qml-*-windows-x86_64.zip
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}

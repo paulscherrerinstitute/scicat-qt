@@ -72,3 +72,7 @@ install(TARGETS scicat_qml
     BUNDLE DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+
+# SCICAT_BUNDLE_CLI=ON: download scicat-cli (checksum-verified) and ship it next to the app, as the Widgets app does
+set(SCICAT_CLI_TARGET scicat_qml)
+include("${PROJECT_SOURCE_DIR}/../cmake/SciCatCli.cmake")
