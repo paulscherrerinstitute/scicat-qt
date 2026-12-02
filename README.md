@@ -38,10 +38,8 @@ together with SciCat. The release workflow enables this for all packages.
 The release workflow is defined in `.github/workflows/release.yml`.
 
 It runs on pull requests, pushes to `main`/`master`, and manual dispatches.
-macOS jobs build both Intel (`x86_64`) and Apple Silicon (`arm64`) app bundles,
-deploy Qt runtime dependencies with `macdeployqt`, and upload zipped workflow
-artifacts. The bundles are ad-hoc signed for CI verification; they are not
-notarized.
+Only Linux packages are built and published; macOS and Windows release builds
+are currently disabled.
 
 The Linux jobs build inside Enterprise Linux compatible containers on GitHub's
 Linux runner. Each Linux target produces an RPM and a relocatable `.tar.gz`
