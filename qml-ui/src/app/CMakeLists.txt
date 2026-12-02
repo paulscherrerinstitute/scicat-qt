@@ -68,9 +68,17 @@ target_link_libraries(scicat_qml
         scicat_appmain
 )
 
+# the bundled layout is fixed, bin/ next to lib/, plugins/, qml/ and libexec/ (RPATH, qt.conf and the scicat-cli
+# lookup rely on it); GNUInstallDirs would turn bin into usr/bin for the archive's install prefix "/"
+if(SCICAT_BUNDLE_QT_RUNTIME AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(scicat_bindir bin)
+else()
+    set(scicat_bindir "${CMAKE_INSTALL_BINDIR}")
+endif()
+
 install(TARGETS scicat_qml
     BUNDLE DESTINATION .
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    RUNTIME DESTINATION ${scicat_bindir}
 )
 
 if(SCICAT_BUNDLE_QT_RUNTIME AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -114,7 +122,7 @@ if(SCICAT_BUNDLE_QT_RUNTIME AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     )
     # points Qt at ../plugins and ../qml
     install(FILES "${PROJECT_SOURCE_DIR}/packaging/qt.conf"
-        DESTINATION ${CMAKE_INSTALL_BINDIR}
+        DESTINATION ${scicat_bindir}
     )
 endif()
 

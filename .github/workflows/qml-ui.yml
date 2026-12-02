@@ -349,7 +349,7 @@ jobs:
           tar -tzf dist/archive/*.tar.gz | sed -n '1,40p'
           for f in bin/SciCatQml bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
                    plugins/platforms/libqxcb.so qml/QtQuick/Controls/Material/qmldir; do
-            tar -tzf dist/archive/*.tar.gz | grep -q "/$f\$" || { echo "::error::missing $f in the archive"; exit 1; }
+            tar -tzf dist/archive/*.tar.gz | grep -qE "^[^/]+/$f\$" || { echo "::error::missing $f in the archive"; exit 1; }
           done
 
       - name: Upload RHEL 9 Linux archive
@@ -516,9 +516,9 @@ jobs:
           tar -tzf dist/archive/*.tar.gz | sed -n '1,40p'
           for f in bin/SciCatQml bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
                    plugins/platforms/libqxcb.so qml/QtQuick/Controls/Material/qmldir; do
-            tar -tzf dist/archive/*.tar.gz | grep -q "/$f\$" || { echo "::error::missing $f in the archive"; exit 1; }
+            tar -tzf dist/archive/*.tar.gz | grep -qE "^[^/]+/$f\$" || { echo "::error::missing $f in the archive"; exit 1; }
           done
-          tar -tzf dist/archive/*.tar.gz | grep -q '/lib/libicuuc\.so' || { echo "::error::ICU not bundled"; exit 1; }
+          tar -tzf dist/archive/*.tar.gz | grep -qE '^[^/]+/lib/libicuuc\.so' || { echo "::error::ICU not bundled"; exit 1; }
 
       - name: Upload RHEL 8 Linux archive
         uses: actions/upload-artifact@v4
