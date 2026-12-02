@@ -1,10 +1,10 @@
 # Scenario tests of the SciCat GUI
 
 Each file in `scenarios/` is one thing a user does with the GUI (sign in, pick a pgroup, archive, retrieve, copy)
-and what came out of it when the Widgets GUI on `main` did it. The tests pin the behaviour below the screen: what the
-GUI asks SciCat, what it writes for `scicat-cli` and how it calls it, which files it leaves behind and what it stores in
-its settings. They are written so that another GUI (the planned Qt Quick rewrite) can run the same scenarios through
-its own driver and show where it behaves differently.
+and what came out of it when the Widgets GUI (removed since; it lived in `PSIArchiver/`) did it. The tests pin the
+behaviour below the screen: what the GUI asks SciCat, what it writes for `scicat-cli` and how it calls it, which files
+it leaves behind and what it stores in its settings. The Qt Quick GUI in `qml-ui/` runs them through its own driver;
+where it does something differently on purpose, that is kept apart from the scenarios (see "A second GUI" below).
 
 Nothing leaves the machine: SciCat is `fake_scicat.py` on 127.0.0.1, `scicat-cli` and `klist` are the stand-ins in
 `bin/`, and the settings live in a file of the run, never in the user's own settings store.
@@ -12,16 +12,17 @@ Nothing leaves the machine: SciCat is `fake_scicat.py` on 127.0.0.1, `scicat-cli
 ## Run
 
 ```bash
-cmake -S . -B build-tests -G Ninja -DSCICAT_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH=<Qt 6 prefix>
-cmake --build build-tests
-ctest --test-dir build-tests -j8 --output-on-failure        # one test per scenario: ctest -R scenario.retrieve
+cmake -S qml-ui -B build-qml -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=<Qt 6 prefix>
+cmake --build build-qml
+ctest --test-dir build-qml -R scenario -j8 --output-on-failure   # one test per scenario: ctest -R scenario.retrieve
 ```
 
 Python 3 (standard library only) runs the fake backend, the stand-ins and the comparison. The runner can also be
 started directly, which shows every difference of a scenario:
 
 ```bash
-python3 tests/parity/run_scenarios.py --driver build-tests/tests/scicat_widgets_driver [-k archive]
+python3 tests/parity/run_scenarios.py --driver build-qml/tests/scenario/scicat_qml_driver --unordered-reads \
+        --differences qml-ui/tests/scenario/differences [-k archive]
 ```
 
 | Option | Effect |
@@ -33,21 +34,6 @@ python3 tests/parity/run_scenarios.py --driver build-tests/tests/scicat_widgets_
 | `--work <dir>` | Keep each run in `<dir>/<scenario>/` (default: a new temporary folder): `requests.jsonl`, `cli-calls.jsonl`, `settings.ini`, `observations.json`, `driver.log` and the files the GUI wrote. |
 | `--differences <folder>` | For a second GUI: what it does differently on purpose is kept in this folder, not in the scenarios (below). |
 | `--unordered-reads` | For a GUI that does not wait for one answer before it asks the next question: GET requests that follow each other directly are compared in the order of their paths, not in the order they arrived in. |
-
-## How the Widgets GUI is tested
-
-`tests/CMakeLists.txt` (only with `SCICAT_BUILD_TESTS=ON`) copies `PSIArchiver/` into the build tree and changes two
-things in the copy: the three SciCat addresses in `DataCatalogue::serverList()` point at the fake backend
-(`<SCICAT_TEST_API>/production/api/`, `/qa/api/`, `/development/api/`, so the request log shows which server was
-used), and every `QSettings settingsContainer("PSI", "SciCat")` opens the ini file named by `SCICAT_TEST_SETTINGS`.
-Configuring fails if one of these rewrites no longer applies, and the test program aborts if either variable is
-missing, so a test can never reach a real server or the real settings store. `PSIArchiver/` itself is not changed,
-and the application builds and installs as before.
-
-The copy is linked with its unchanged `main()` and with `widgets/scenario_driver.cpp`, which starts with the
-`QApplication`, plays the steps on the real Login and Dialog windows by object name (typing into fields, clicking
-buttons, picking files in the real file dialog, answering message boxes) and writes what it saw. It runs on Qt's
-offscreen platform.
 
 ## Scenario files
 

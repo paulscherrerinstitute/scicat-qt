@@ -32,7 +32,7 @@ target_link_libraries(scicat_appmain
         Qt6::Svg
 )
 
-set(scicat_macos_icon "${CMAKE_CURRENT_SOURCE_DIR}/../../../PSIArchiver/SciCat.icns")
+set(scicat_macos_icon "${PROJECT_SOURCE_DIR}/resources/SciCat.icns")
 
 if(APPLE)
     set_source_files_properties("${scicat_macos_icon}" PROPERTIES
