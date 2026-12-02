@@ -65,5 +65,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CPACK_RPM_PACKAGE_AUTOREQ ON)
     # the QML modules (QtQuick.Controls, Dialogs, ...) are loaded at run time, so automatic requirements miss them
     set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtdeclarative >= 6.8, qt6-qtsvg")
+    # no /usr/lib/.build-id links: the bundled scicat-cli is the same binary as in the Widgets "scicat" RPM, so both
+    # packages would own the same link (pointing to different places) and could not be installed together
+    set(CPACK_RPM_SPEC_MORE_DEFINE "%define _build_id_links none")
     include(CPack)
 endif()

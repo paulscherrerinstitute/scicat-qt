@@ -305,6 +305,10 @@ jobs:
           rpm -qpl dist/*.rpm | grep -qx '/opt/scicat-qml/bin/SciCatQml'
           rpm -qpl dist/*.rpm | grep -qx '/opt/scicat-qml/libexec/scicat/scicat-cli'
           rpm -qpl dist/*.rpm | grep -qx '/usr/bin/SciCatQml'
+          # would clash with the Widgets "scicat" RPM, which ships the same scicat-cli binary
+          if rpm -qpl dist/*.rpm | grep '^/usr/lib/\.build-id'; then
+            echo "::error::the RPM contains build-id links"; exit 1
+          fi
 
       # installs on the plain image, so a missing run-time dependency fails here and not on a user's machine
       - name: Test installing the RPM

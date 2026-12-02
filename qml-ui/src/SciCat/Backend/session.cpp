@@ -12,6 +12,16 @@ Session::Session(ApiClient *api, Settings *settings, const QString &applicationD
     , m_applicationDir(applicationDir)
 {
     m_api->setServerId(settings->store()->value(QStringLiteral("serverID")).toInt());
+    // already at start-up, so the Settings page shows the bundled scicat-cli before anyone signs in (difference Q13)
+    updateCliPath();
+}
+
+// prefer the scicat-cli bundled with the GUI, then the one on PATH; keep the stored one when none is found
+void Session::updateCliPath()
+{
+    const QString cli = locateCli(m_applicationDir);
+    if (!cli.isEmpty())
+        m_settings->setCliPath(cli);
 }
 
 void Session::setServerId(int id)
@@ -114,10 +124,8 @@ void Session::askForIdentityEmail(const UserInfo &user)
 void Session::finishSignIn(const UserInfo &user)
 {
     m_user = user;
-    // prefer the scicat-cli bundled with the GUI, then the one on PATH; keep the stored one when none is found
-    const QString cli = locateCli(m_applicationDir);
-    if (!cli.isEmpty())
-        m_settings->setCliPath(cli);
+    // again at sign-in, in case scicat-cli was installed while the GUI was open
+    updateCliPath();
     emit userChanged();
     setState(SignedIn);
 }
