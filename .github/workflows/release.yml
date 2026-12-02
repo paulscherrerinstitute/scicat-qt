@@ -1,0 +1,420 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a release from main/master"
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve-version:
+    name: Resolve version
+    runs-on: ubuntu-24.04
+    # semantic-release verifies push access even under --dry-run, so this job
+    # needs write even though it only resolves the version number.
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      publish: ${{ steps.resolve.outputs.publish }}
+      rpm_release_rhel8: ${{ steps.resolve.outputs.rpm_release_rhel8 }}
+      rpm_release_rhel9: ${{ steps.resolve.outputs.rpm_release_rhel9 }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate manual release branch
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: |
+          if [ "${GITHUB_REF_NAME}" != "main" ] && [ "${GITHUB_REF_NAME}" != "master" ]; then
+            echo "::error::Manual releases must be run from main or master."
+            exit 1
+          fi
+
+      - name: Evaluate semantic release
+        id: semantic
+        if: github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          npx --yes \
+            -p semantic-release@24 \
+            -p conventional-changelog-conventionalcommits@8 \
+            -p @semantic-release/commit-analyzer \
+            -p @semantic-release/release-notes-generator \
+            -p @semantic-release/github \
+            semantic-release --dry-run 2>&1 | tee semantic-release.log
+
+          version="$(grep -oP 'The next release version is \K[0-9]+\.[0-9]+\.[0-9]+\S*' semantic-release.log | tail -n 1 || true)"
+          if [ -n "$version" ]; then
+            echo "release-version=$version" >> "$GITHUB_OUTPUT"
+            echo "new-release-published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "new-release-published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve build version
+        id: resolve
+        env:
+          SEMANTIC_RELEASE_VERSION: ${{ steps.semantic.outputs.release-version }}
+          SEMANTIC_RELEASE_PUBLISHED: ${{ steps.semantic.outputs.new-release-published }}
+          MANUAL_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+        run: |
+          latest_tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --merged HEAD --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          version="${latest_tag#v}"
+          if [ -z "$version" ]; then
+            version="0.0.0"
+          fi
+
+          publish=false
+          if [ -n "$SEMANTIC_RELEASE_VERSION" ]; then
+            version="$SEMANTIC_RELEASE_VERSION"
+          fi
+
+          if [ "$SEMANTIC_RELEASE_PUBLISHED" = "true" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "push" ] && { [ "$GITHUB_REF_NAME" = "main" ] || [ "$GITHUB_REF_NAME" = "master" ]; }; then
+              publish=true
+            elif [ "$MANUAL_PUBLISH" = "true" ]; then
+              publish=true
+            fi
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          if [ "$publish" = "true" ]; then
+            echo "rpm_release_rhel8=1.el8" >> "$GITHUB_OUTPUT"
+            echo "rpm_release_rhel9=1.el9" >> "$GITHUB_OUTPUT"
+          else
+            echo "rpm_release_rhel8=0.ci.${GITHUB_RUN_NUMBER}.el8" >> "$GITHUB_OUTPUT"
+            echo "rpm_release_rhel9=0.ci.${GITHUB_RUN_NUMBER}.el9" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Print resolved version
+        run: |
+          echo "version=${{ steps.resolve.outputs.version }}"
+          echo "publish=${{ steps.resolve.outputs.publish }}"
+          echo "rpm_release_rhel8=${{ steps.resolve.outputs.rpm_release_rhel8 }}"
+          echo "rpm_release_rhel9=${{ steps.resolve.outputs.rpm_release_rhel9 }}"
+
+  build-rhel9:
+    name: Enterprise Linux 9 packages
+    needs:
+      - resolve-version
+    runs-on: ubuntu-24.04
+    container:
+      image: almalinux:9
+    timeout-minutes: 45
+    steps:
+      - name: Install build dependencies
+        run: |
+          dnf -y install dnf-plugins-core epel-release
+          dnf config-manager --set-enabled crb
+          dnf -y --setopt=install_weak_deps=False install \
+            cmake \
+            gcc-c++ \
+            git \
+            ninja-build \
+            qt6-qtbase-devel \
+            qt6-qtdeclarative-devel \
+            qt6-qtsvg-devel \
+            rpm-build
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: |
+          cmake -S qml-ui -B build/qml-package -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/opt/scicat-qml \
+            -DSCICAT_QML_TESTS=OFF \
+            -DSCICAT_QML_INSTALL_LAUNCHER=ON \
+            -DSCICAT_BUNDLE_CLI=ON \
+            -DSCICAT_PACKAGE_SUFFIX=rhel9-x86_64 \
+            -DSCICAT_PACKAGE_RELEASE="${{ needs.resolve-version.outputs.rpm_release_rhel9 }}" \
+            -DSCICAT_VERSION="${{ needs.resolve-version.outputs.version }}"
+
+      - name: Build
+        run: cmake --build build/qml-package --parallel
+
+      - name: Build RPM
+        run: |
+          cmake --build build/qml-package --target package
+          mkdir -p dist
+          find build/qml-package -maxdepth 1 -type f -name '*.rpm' -exec mv {} dist/ \;
+          test -n "$(find dist -maxdepth 1 -type f -name '*.rpm' -print -quit)"
+          rpm -qpi dist/*.rpm
+          rpm -qpl dist/*.rpm
+          rpm -qpR dist/*.rpm
+          rpm -qpl dist/*.rpm | grep -qx '/opt/scicat-qml/bin/SciCatQml'
+          rpm -qpl dist/*.rpm | grep -qx '/opt/scicat-qml/libexec/scicat/scicat-cli'
+          rpm -qpl dist/*.rpm | grep -qx '/usr/bin/SciCatQml'
+          # would clash with the Widgets "scicat" RPM, which ships the same scicat-cli binary
+          if rpm -qpl dist/*.rpm | grep '^/usr/lib/\.build-id'; then
+            echo "::error::the RPM contains build-id links"; exit 1
+          fi
+
+      # installs on the plain image, so a missing run-time dependency fails here and not on a user's machine
+      - name: Test installing the RPM
+        run: |
+          dnf -y install dist/*.rpm
+          test "$(readlink -f /usr/bin/SciCatQml)" = /opt/scicat-qml/bin/SciCatQml
+          test -x /opt/scicat-qml/libexec/scicat/scicat-cli
+
+      - name: Upload RHEL 9 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: SciCatQml-rhel9-rpm
+          path: dist/*.rpm
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
+
+      # relocatable archive with its own Qt (libraries, plugins, QML modules), like the Widgets release archive:
+      # unpack anywhere and run bin/SciCatQml, no root and no qt6 packages needed
+      - name: Configure Linux archive
+        run: |
+          cmake -S qml-ui -B build/qml-archive -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/ \
+            -DSCICAT_QML_TESTS=OFF \
+            -DSCICAT_BUNDLE_QT_RUNTIME=ON \
+            -DSCICAT_BUNDLE_CLI=ON \
+            -DSCICAT_PACKAGE_GENERATORS=TGZ \
+            -DSCICAT_PACKAGE_SUFFIX=rhel9-x86_64 \
+            -DSCICAT_VERSION="${{ needs.resolve-version.outputs.version }}"
+
+      - name: Build Linux archive
+        run: |
+          cmake --build build/qml-archive --parallel
+          cmake --build build/qml-archive --target package
+          mkdir -p dist/archive
+          find build/qml-archive -maxdepth 1 -type f -name '*.tar.gz' -exec mv {} dist/archive/ \;
+          test -n "$(find dist/archive -maxdepth 1 -type f -name '*.tar.gz' -print -quit)"
+          tar -tzf dist/archive/*.tar.gz | sed -n '1,40p'
+          for f in bin/SciCatQml bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
+                   plugins/platforms/libqxcb.so qml/QtQuick/Controls/Material/qmldir; do
+            tar -tzf dist/archive/*.tar.gz | grep -qE "^[^/]+/$f\$" || { echo "::error::missing $f in the archive"; exit 1; }
+          done
+
+      - name: Upload RHEL 9 Linux archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: SciCatQml-rhel9-linux-archive
+          path: dist/archive/*.tar.gz
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
+
+  # EL8 has no Qt >= 6.8 (its copr stops at 6.5), so the packages carry their own: the official Qt 6.8 LTS binaries,
+  # built on RHEL 8.10 (from Qt 6.10 on they are built on RHEL 9 and need a newer glibc than EL8 has). Built on EL8,
+  # the archive also runs on EL9.
+  build-rhel8:
+    name: Enterprise Linux 8 packages
+    needs:
+      - resolve-version
+    runs-on: ubuntu-24.04
+    container:
+      image: almalinux:8
+    timeout-minutes: 60
+    env:
+      QT_VERSION: "6.8.3"
+      QT_ARCH: linux_gcc_64
+      QT_ROOT: /opt/Qt
+    steps:
+      - name: Install build dependencies
+        run: |
+          dnf -y install dnf-plugins-core epel-release
+          dnf config-manager --set-enabled powertools
+          # gcc-toolset: the system GCC 8 is too old for Qt 6.8; fontconfig and freetype: libQt6Gui links them, so
+          # linking the app needs them
+          dnf -y --setopt=install_weak_deps=False install \
+            cmake \
+            fontconfig \
+            freetype \
+            gcc-toolset-13-gcc-c++ \
+            git \
+            libxkbcommon-devel \
+            mesa-libGL-devel \
+            ninja-build \
+            python3.12 \
+            python3.12-pip \
+            rpm-build
+          echo "CXX=/opt/rh/gcc-toolset-13/root/usr/bin/g++" >> "$GITHUB_ENV"
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Restore Qt
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/Qt
+          key: qt-el8-${{ env.QT_VERSION }}-${{ env.QT_ARCH }}
+
+      - name: Install Qt
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        run: |
+          python3.12 -m pip install "aqtinstall>=3.1,<4"
+          python3.12 -m aqt install-qt linux desktop "$QT_VERSION" "$QT_ARCH" --outputdir "$QT_ROOT"
+
+      - name: Configure
+        run: |
+          cmake -S qml-ui -B build/qml-package -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT/$QT_VERSION/gcc_64" \
+            -DCMAKE_INSTALL_PREFIX=/opt/scicat-qml \
+            -DSCICAT_QML_TESTS=OFF \
+            -DSCICAT_QML_INSTALL_LAUNCHER=ON \
+            -DSCICAT_BUNDLE_QT_RUNTIME=ON \
+            "-DSCICAT_BUNDLED_QT_LIBRARY_PATTERNS=libQt6*.so*;libicu*.so*" \
+            -DSCICAT_BUNDLE_CLI=ON \
+            -DSCICAT_PACKAGE_SUFFIX=rhel8-x86_64 \
+            -DSCICAT_PACKAGE_RELEASE="${{ needs.resolve-version.outputs.rpm_release_rhel8 }}" \
+            -DSCICAT_VERSION="${{ needs.resolve-version.outputs.version }}"
+
+      - name: Build
+        run: cmake --build build/qml-package --parallel
+
+      - name: Build RPM
+        run: |
+          cmake --build build/qml-package --target package
+          mkdir -p dist
+          find build/qml-package -maxdepth 1 -type f -name '*.rpm' -exec mv {} dist/ \;
+          test -n "$(find dist -maxdepth 1 -type f -name '*.rpm' -print -quit)"
+          rpm -qpi dist/*.rpm
+          rpm -qpl dist/*.rpm
+          rpm -qpR dist/*.rpm
+          for f in bin/SciCatQml bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
+                   plugins/platforms/libqxcb.so qml/QtQuick/Controls/Material/qmldir; do
+            rpm -qpl dist/*.rpm | grep -qx "/opt/scicat-qml/$f" || { echo "::error::missing $f in the RPM"; exit 1; }
+          done
+          rpm -qpl dist/*.rpm | grep -qx '/usr/bin/SciCatQml'
+          rpm -qpl dist/*.rpm | grep -q '^/opt/scicat-qml/lib/libicuuc\.so' || { echo "::error::ICU not bundled"; exit 1; }
+          if rpm -qpl dist/*.rpm | grep '^/usr/lib/\.build-id'; then
+            echo "::error::the RPM contains build-id links"; exit 1
+          fi
+          if rpm -qpR dist/*.rpm | grep -E '^(libQt6|libicu|qt6-)'; then
+            echo "::error::the RPM requires Qt from the system although it bundles it"; exit 1
+          fi
+          if rpm -qp --provides dist/*.rpm | grep -E '^(libQt6|libicu)'; then
+            echo "::error::the RPM offers its bundled Qt to other packages"; exit 1
+          fi
+          # the system libraries of the bundled Qt (Gui, xcb platform plugin) must be among the requirements
+          for lib in libfontconfig.so.1 libxcb-cursor.so.0; do
+            rpm -qpR dist/*.rpm | grep -q "^$lib" || { echo "::error::the RPM does not require $lib"; exit 1; }
+          done
+
+      # resolves the RPM's run-time requirements (X11/xcb libraries, some from EPEL) and checks that the app and the
+      # xcb platform plugin load the bundled Qt and nothing is missing
+      - name: Test installing the RPM
+        run: |
+          dnf -y install dist/*.rpm
+          test "$(readlink -f /usr/bin/SciCatQml)" = /opt/scicat-qml/bin/SciCatQml
+          test -x /opt/scicat-qml/libexec/scicat/scicat-cli
+          for f in bin/SciCatQml plugins/platforms/libqxcb.so; do
+            ldd "/opt/scicat-qml/$f" | tee ldd.txt
+            if grep 'not found' ldd.txt; then echo "::error::$f has unresolved libraries"; exit 1; fi
+            # ldd prints the RPATH form (bin/../lib/...), so compare the resolved paths
+            if grep 'libQt6' ldd.txt | awk '{print $3}' | xargs -n1 realpath | grep -v '^/opt/scicat-qml/lib/'; then
+              echo "::error::$f loads a Qt library from outside the package"; exit 1
+            fi
+          done
+
+      - name: Upload RHEL 8 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: SciCatQml-rhel8-rpm
+          path: dist/*.rpm
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
+
+      # relocatable archive, the same Qt as the RPM: unpack anywhere and run bin/SciCatQml (EL8 and EL9)
+      - name: Configure Linux archive
+        run: |
+          cmake -S qml-ui -B build/qml-archive -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT/$QT_VERSION/gcc_64" \
+            -DCMAKE_INSTALL_PREFIX=/ \
+            -DSCICAT_QML_TESTS=OFF \
+            -DSCICAT_BUNDLE_QT_RUNTIME=ON \
+            "-DSCICAT_BUNDLED_QT_LIBRARY_PATTERNS=libQt6*.so*;libicu*.so*" \
+            -DSCICAT_BUNDLE_CLI=ON \
+            -DSCICAT_PACKAGE_GENERATORS=TGZ \
+            -DSCICAT_PACKAGE_SUFFIX=rhel8-x86_64 \
+            -DSCICAT_VERSION="${{ needs.resolve-version.outputs.version }}"
+
+      - name: Build Linux archive
+        run: |
+          cmake --build build/qml-archive --parallel
+          cmake --build build/qml-archive --target package
+          mkdir -p dist/archive
+          find build/qml-archive -maxdepth 1 -type f -name '*.tar.gz' -exec mv {} dist/archive/ \;
+          test -n "$(find dist/archive -maxdepth 1 -type f -name '*.tar.gz' -print -quit)"
+          tar -tzf dist/archive/*.tar.gz | sed -n '1,40p'
+          for f in bin/SciCatQml bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
+                   plugins/platforms/libqxcb.so qml/QtQuick/Controls/Material/qmldir; do
+            tar -tzf dist/archive/*.tar.gz | grep -qE "^[^/]+/$f\$" || { echo "::error::missing $f in the archive"; exit 1; }
+          done
+          tar -tzf dist/archive/*.tar.gz | grep -qE '^[^/]+/lib/libicuuc\.so' || { echo "::error::ICU not bundled"; exit 1; }
+
+      - name: Upload RHEL 8 Linux archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: SciCatQml-rhel8-linux-archive
+          path: dist/archive/*.tar.gz
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
+
+  github-release:
+    name: Semantic release
+    needs:
+      - resolve-version
+      - build-rhel8
+      - build-rhel9
+    if: needs.resolve-version.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: SciCatQml-*
+          merge-multiple: true
+
+      - name: Publish semantic release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          npx --yes \
+            -p semantic-release@24 \
+            -p conventional-changelog-conventionalcommits@8 \
+            -p @semantic-release/commit-analyzer \
+            -p @semantic-release/release-notes-generator \
+            -p @semantic-release/github \
+            semantic-release

@@ -27,6 +27,17 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
 qt_standard_project_setup(REQUIRES 6.8)
 
 option(SCICAT_QML_TESTS "Build the tests of the Qt Quick GUI" ON)
+option(SCICAT_QML_INSTALL_LAUNCHER "Linux: also install a /usr/bin/SciCatQml symlink to the installed app" OFF)
+# Linux: a relocatable archive (bin/, lib/, plugins/, qml/, libexec/) that carries its own Qt, as the Widgets app does
+option(SCICAT_BUNDLE_QT_RUNTIME "Linux: install the Qt libraries, plugins and QML modules together with the app" OFF)
+set(SCICAT_BUNDLED_QT_LIBRARY_DIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}" CACHE PATH "Qt library directory to bundle")
+set(SCICAT_BUNDLED_QT_PLUGIN_DIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}" CACHE PATH "Qt plugin directory to bundle")
+set(SCICAT_BUNDLED_QT_QML_DIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}" CACHE PATH "Qt QML module directory to bundle")
+# the official Qt binaries keep their own ICU next to the Qt libraries: add "libicu*.so*" when bundling those
+set(SCICAT_BUNDLED_QT_LIBRARY_PATTERNS "libQt6*.so*" CACHE STRING "File patterns of the libraries to bundle from SCICAT_BUNDLED_QT_LIBRARY_DIR")
+set(SCICAT_PACKAGE_GENERATORS "RPM" CACHE STRING "CPack package generators")
+set(SCICAT_PACKAGE_RELEASE "1" CACHE STRING "RPM package release")
+set(SCICAT_PACKAGE_SUFFIX "${CMAKE_SYSTEM_PROCESSOR}" CACHE STRING "Package filename suffix")
 
 add_subdirectory(src/core)
 add_subdirectory(src/SciCat/Backend)
@@ -38,4 +49,35 @@ if(SCICAT_QML_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+# RPM against the distribution's Qt (EL9 ships Qt >= 6.8); named scicat-qml so it installs beside the Widgets "scicat"
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(CPACK_PACKAGE_NAME "scicat-qml")
+    set(CPACK_PACKAGE_VENDOR "Paul Scherrer Institute")
+    set(CPACK_PACKAGE_CONTACT "Paul Scherrer Institute")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "SciCat GUI for archiving and retrieving data (Qt Quick)")
+    set(CPACK_PACKAGE_VERSION "${SCICAT_VERSION}")
+    set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${SCICAT_PACKAGE_SUFFIX}")
+    set(CPACK_GENERATOR "${SCICAT_PACKAGE_GENERATORS}")
+    set(CPACK_PACKAGING_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
+    set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+    set(CPACK_RPM_FILE_NAME "RPM-DEFAULT")
+    set(CPACK_RPM_PACKAGE_RELEASE "${SCICAT_PACKAGE_RELEASE}")
+    set(CPACK_RPM_PACKAGE_AUTOREQ ON)
+    # no /usr/lib/.build-id links: the bundled scicat-cli is the same binary as in the Widgets "scicat" RPM, so both
+    # packages would own the same link (pointing to different places) and could not be installed together
+    set(scicat_rpm_defines "%define _build_id_links none")
+    if(SCICAT_BUNDLE_QT_RUNTIME)
+        # Qt (and its ICU) comes with the package (EL8, which has no Qt >= 6.8): neither require it from the system
+        # nor offer the bundled copies to other packages
+        string(APPEND scicat_rpm_defines
+            "\n%global __requires_exclude ^lib(Qt6.*|icu.*)\\\\.so.*$"
+            "\n%global __provides_exclude_from ^${CMAKE_INSTALL_PREFIX}/(lib|plugins|qml)/.*$")
+    else()
+        # the QML modules (QtQuick.Controls, Dialogs, ...) are loaded at run time, so automatic requirements miss them
+        set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtdeclarative >= 6.8, qt6-qtsvg")
+    endif()
+    set(CPACK_RPM_SPEC_MORE_DEFINE "${scicat_rpm_defines}")
+    include(CPack)
 endif()
