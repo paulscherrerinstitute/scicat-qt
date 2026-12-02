@@ -1,9 +1,7 @@
 # SciCat GUI in Qt Quick
 
-A rewrite of the user interface in `PSIArchiver/` (Qt Widgets) in Qt Quick, with Qt Quick Controls in the Material
-style. It is a separate CMake project and a separate application (`SciCatQml`); nothing in `PSIArchiver/` or in the
-top-level `CMakeLists.txt` is changed, and the Widgets application builds and is packaged as before. `SciCatQml` is
-not part of any package yet.
+A rewrite in Qt Quick, with Qt Quick Controls in the Material style, of the Qt Widgets user interface that lived in
+`PSIArchiver/` (removed since; see the git history). The application is `SciCatQml`. It is not part of any package yet.
 
 What it does is the same as the Widgets GUI: sign in with a SciCat token, choose a pgroup, archive files through
 `scicat-cli datasetIngestor`, request archived datasets from tape and copy them to disk through

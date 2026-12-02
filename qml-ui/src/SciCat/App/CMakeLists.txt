@@ -1,6 +1,6 @@
 qt_add_library(scicat_app STATIC)
 
-set(scicat_logo "${CMAKE_CURRENT_SOURCE_DIR}/../../../../PSIArchiver/SciCat_logo_icon.svg")
+set(scicat_logo "${PROJECT_SOURCE_DIR}/resources/SciCat_logo_icon.svg")
 
 set_source_files_properties("${scicat_logo}" PROPERTIES
     QT_RESOURCE_ALIAS icons/scicat-logo.svg
