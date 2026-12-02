@@ -87,23 +87,30 @@ if(SCICAT_BUNDLE_QT_RUNTIME AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     )
     target_link_options(scicat_qml PRIVATE "LINKER:--disable-new-dtags")
 
+    # shared libraries installed executable (install(DIRECTORY) defaults to 644): RPM derives the requirements only
+    # from executable ELF files, so otherwise the system libraries the bundled Qt needs would be missing from them
+    set(scicat_so_permissions
+        OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
     set(scicat_library_patterns "")
     foreach(pattern IN LISTS SCICAT_BUNDLED_QT_LIBRARY_PATTERNS)
         list(APPEND scicat_library_patterns PATTERN "${pattern}")
     endforeach()
     install(DIRECTORY "${SCICAT_BUNDLED_QT_LIBRARY_DIR}/"
         DESTINATION lib
+        FILE_PERMISSIONS ${scicat_so_permissions}
         FILES_MATCHING ${scicat_library_patterns}
     )
     # no SQL drivers: the app does not use Qt SQL, and the official Qt's Mimer/MySQL/ODBC drivers would make the RPM
     # require client libraries that EL8 does not have
     install(DIRECTORY "${SCICAT_BUNDLED_QT_PLUGIN_DIR}/"
         DESTINATION plugins
+        FILE_PERMISSIONS ${scicat_so_permissions}
         FILES_MATCHING PATTERN "*.so"
         PATTERN "sqldrivers" EXCLUDE
     )
     install(DIRECTORY "${SCICAT_BUNDLED_QT_QML_DIR}/"
         DESTINATION qml
+        PATTERN "*.so" PERMISSIONS ${scicat_so_permissions}
     )
     # points Qt at ../plugins and ../qml
     install(FILES "${PROJECT_SOURCE_DIR}/packaging/qt.conf"

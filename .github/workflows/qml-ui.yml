@@ -378,9 +378,12 @@ jobs:
         run: |
           dnf -y install dnf-plugins-core epel-release
           dnf config-manager --set-enabled powertools
-          # gcc-toolset: the system GCC 8 is too old for Qt 6.8
+          # gcc-toolset: the system GCC 8 is too old for Qt 6.8; fontconfig and freetype: libQt6Gui links them, so
+          # linking the app needs them
           dnf -y --setopt=install_weak_deps=False install \
             cmake \
+            fontconfig \
+            freetype \
             gcc-toolset-13-gcc-c++ \
             git \
             libxkbcommon-devel \
@@ -459,6 +462,10 @@ jobs:
           if rpm -qp --provides dist/*.rpm | grep -E '^(libQt6|libicu)'; then
             echo "::error::the RPM offers its bundled Qt to other packages"; exit 1
           fi
+          # the system libraries of the bundled Qt (Gui, xcb platform plugin) must be among the requirements
+          for lib in libfontconfig.so.1 libxcb-cursor.so.0; do
+            rpm -qpR dist/*.rpm | grep -q "^$lib" || { echo "::error::the RPM does not require $lib"; exit 1; }
+          done
 
       # resolves the RPM's run-time requirements (X11/xcb libraries, some from EPEL) and checks that the app and the
       # xcb platform plugin load the bundled Qt and nothing is missing
@@ -470,7 +477,8 @@ jobs:
           for f in bin/SciCatQml plugins/platforms/libqxcb.so; do
             ldd "/opt/scicat-qml/$f" | tee ldd.txt
             if grep 'not found' ldd.txt; then echo "::error::$f has unresolved libraries"; exit 1; fi
-            if grep 'libQt6' ldd.txt | grep -v '=> /opt/scicat-qml/lib/'; then
+            # ldd prints the RPATH form (bin/../lib/...), so compare the resolved paths
+            if grep 'libQt6' ldd.txt | awk '{print $3}' | xargs -n1 realpath | grep -v '^/opt/scicat-qml/lib/'; then
               echo "::error::$f loads a Qt library from outside the package"; exit 1
             fi
           done
