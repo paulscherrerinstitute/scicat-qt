@@ -117,6 +117,8 @@ jobs:
 
   build-macos:
     name: macOS ${{ matrix.arch }}
+    # Disabled until the macOS release build works again; re-add to github-release needs when enabling.
+    if: false
     needs:
       - resolve-version
     runs-on: ${{ matrix.runner }}
@@ -196,6 +198,8 @@ jobs:
 
   build-windows:
     name: Windows x86_64
+    # Disabled until the Windows release build works again; re-add to github-release needs when enabling.
+    if: false
     needs:
       - resolve-version
     runs-on: windows-2025
@@ -546,8 +550,6 @@ jobs:
     name: Semantic release
     needs:
       - resolve-version
-      - build-macos
-      - build-windows
       - build-rhel8-rpm
       - build-rhel9-rpm
     if: needs.resolve-version.outputs.publish == 'true'
