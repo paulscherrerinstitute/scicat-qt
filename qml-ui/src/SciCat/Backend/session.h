@@ -75,6 +75,7 @@ signals:
 private:
     void askForIdentityEmail(const scicat::UserInfo &user);
     void finishSignIn(const scicat::UserInfo &user);
+    void updateCliPath();
     void setState(State state);
     void setProblem(Problem problem, const QString &text);
 

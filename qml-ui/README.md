@@ -92,6 +92,7 @@ against this application, and each place where the two differ names one of these
 | `Q10-pi-can-be-completed` | A proposal in SciCat that lacks the email of its principal investigator can be completed by hand. The Widgets GUI cannot archive for such a pgroup. |
 | `Q11-order-of-sets` | Input datasets and the datasets of a retrieve request are sent in the order of the list. The Widgets GUI sends them in the order its selection hands them out. |
 | `Q12-start-failure-in-log` | When `scicat-cli` cannot be started, the log says so in a sentence with the reason the system gave. The Widgets GUI writes `Error: FailedToStart`. |
+| `Q13-cli-found-at-start` | `scicat-cli` is looked for (next to the app, in `../libexec/scicat`, then on `PATH`) already at start-up, not only at sign-in, so the Settings page shows the bundled one before anyone signs in. |
 | `B1-size-above-2GiB`, `B2-numbers-blank`, `B5-source-folder-prefix` | Three bugs of the Widgets GUI are not copied: files of 2 GiB and more keep their size, numbers in scientific metadata are shown, and the source folder is the real common parent of the chosen files (for `/data/run1` and `/data/run10` the Widgets GUI takes `/data/run1`). |
 | `S1-settings-store` | The preferences have the keys and defaults of the Widgets GUI but their own store and version (1.0). "Disable emails" is gone: nothing in the Widgets GUI reads it. |
 
