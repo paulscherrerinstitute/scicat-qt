@@ -33,6 +33,8 @@ option(SCICAT_BUNDLE_QT_RUNTIME "Linux: install the Qt libraries, plugins and QM
 set(SCICAT_BUNDLED_QT_LIBRARY_DIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}" CACHE PATH "Qt library directory to bundle")
 set(SCICAT_BUNDLED_QT_PLUGIN_DIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}" CACHE PATH "Qt plugin directory to bundle")
 set(SCICAT_BUNDLED_QT_QML_DIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}" CACHE PATH "Qt QML module directory to bundle")
+# the official Qt binaries keep their own ICU next to the Qt libraries: add "libicu*.so*" when bundling those
+set(SCICAT_BUNDLED_QT_LIBRARY_PATTERNS "libQt6*.so*" CACHE STRING "File patterns of the libraries to bundle from SCICAT_BUNDLED_QT_LIBRARY_DIR")
 set(SCICAT_PACKAGE_GENERATORS "RPM" CACHE STRING "CPack package generators")
 set(SCICAT_PACKAGE_RELEASE "1" CACHE STRING "RPM package release")
 set(SCICAT_PACKAGE_SUFFIX "${CMAKE_SYSTEM_PROCESSOR}" CACHE STRING "Package filename suffix")
@@ -63,10 +65,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CPACK_RPM_FILE_NAME "RPM-DEFAULT")
     set(CPACK_RPM_PACKAGE_RELEASE "${SCICAT_PACKAGE_RELEASE}")
     set(CPACK_RPM_PACKAGE_AUTOREQ ON)
-    # the QML modules (QtQuick.Controls, Dialogs, ...) are loaded at run time, so automatic requirements miss them
-    set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtdeclarative >= 6.8, qt6-qtsvg")
     # no /usr/lib/.build-id links: the bundled scicat-cli is the same binary as in the Widgets "scicat" RPM, so both
     # packages would own the same link (pointing to different places) and could not be installed together
-    set(CPACK_RPM_SPEC_MORE_DEFINE "%define _build_id_links none")
+    set(scicat_rpm_defines "%define _build_id_links none")
+    if(SCICAT_BUNDLE_QT_RUNTIME)
+        # Qt (and its ICU) comes with the package (EL8, which has no Qt >= 6.8): neither require it from the system
+        # nor offer the bundled copies to other packages
+        string(APPEND scicat_rpm_defines
+            "\n%global __requires_exclude ^lib(Qt6.*|icu.*)\\\\.so.*$"
+            "\n%global __provides_exclude_from ^${CMAKE_INSTALL_PREFIX}/(lib|plugins|qml)/.*$")
+    else()
+        # the QML modules (QtQuick.Controls, Dialogs, ...) are loaded at run time, so automatic requirements miss them
+        set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtdeclarative >= 6.8, qt6-qtsvg")
+    endif()
+    set(CPACK_RPM_SPEC_MORE_DEFINE "${scicat_rpm_defines}")
     include(CPack)
 endif()
