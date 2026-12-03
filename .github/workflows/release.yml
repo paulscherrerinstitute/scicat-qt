@@ -145,9 +145,10 @@ jobs:
         run: |
           cmake -S qml-ui -B build/qml-package -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/opt/scicat-qml \
+            -DCMAKE_INSTALL_PREFIX=/opt/scicat \
             -DSCICAT_QML_TESTS=OFF \
             -DSCICAT_QML_INSTALL_LAUNCHER=ON \
+            -DSCICAT_BUNDLE_QT_RUNTIME=ON \
             -DSCICAT_BUNDLE_CLI=ON \
             -DSCICAT_PACKAGE_SUFFIX=rhel9-x86_64 \
             -DSCICAT_PACKAGE_RELEASE="${{ needs.resolve-version.outputs.rpm_release_rhel9 }}" \
@@ -165,31 +166,34 @@ jobs:
           rpm -qpi dist/*.rpm
           rpm -qpl dist/*.rpm
           rpm -qpR dist/*.rpm
-          rpm -qpl dist/*.rpm | grep -qx '/opt/scicat-qml/bin/SciCatQml'
-          rpm -qpl dist/*.rpm | grep -qx '/opt/scicat-qml/libexec/scicat/scicat-cli'
-          rpm -qpl dist/*.rpm | grep -qx '/usr/bin/SciCatQml'
-          # would clash with the Widgets "scicat" RPM, which ships the same scicat-cli binary
+          for f in bin/SciCat bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
+                   plugins/platforms/libqxcb.so qml/QtQuick/Controls/Material/qmldir; do
+            rpm -qpl dist/*.rpm | grep -qx "/opt/scicat/$f" || { echo "::error::missing $f in the RPM"; exit 1; }
+          done
+          rpm -qpl dist/*.rpm | grep -qx '/usr/bin/SciCat'
+          rpm -qpl dist/*.rpm | grep -qx '/usr/share/applications/scicat.desktop'
+          rpm -qpl dist/*.rpm | grep -qx '/usr/share/icons/hicolor/scalable/apps/scicat.svg'
+          # would clash with the scicat-cli RPM, which can ship the same scicat-cli binary
           if rpm -qpl dist/*.rpm | grep '^/usr/lib/\.build-id'; then
             echo "::error::the RPM contains build-id links"; exit 1
           fi
-
-      # installs on the plain image, so a missing run-time dependency fails here and not on a user's machine
-      - name: Test installing the RPM
-        run: |
-          dnf -y install dist/*.rpm
-          test "$(readlink -f /usr/bin/SciCatQml)" = /opt/scicat-qml/bin/SciCatQml
-          test -x /opt/scicat-qml/libexec/scicat/scicat-cli
+          if rpm -qpR dist/*.rpm | grep -E '^(libQt6|qt6-)'; then
+            echo "::error::the RPM requires Qt from the system although it bundles it"; exit 1
+          fi
+          if rpm -qp --provides dist/*.rpm | grep -E '^libQt6'; then
+            echo "::error::the RPM offers its bundled Qt to other packages"; exit 1
+          fi
 
       - name: Upload RHEL 9 package
         uses: actions/upload-artifact@v4
         with:
-          name: SciCatQml-rhel9-rpm
+          name: SciCat-rhel9-rpm
           path: dist/*.rpm
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
 
       # relocatable archive with its own Qt (libraries, plugins, QML modules), like the Widgets release archive:
-      # unpack anywhere and run bin/SciCatQml, no root and no qt6 packages needed
+      # unpack anywhere and run bin/SciCat, no root and no qt6 packages needed
       - name: Configure Linux archive
         run: |
           cmake -S qml-ui -B build/qml-archive -G Ninja \
@@ -210,7 +214,7 @@ jobs:
           find build/qml-archive -maxdepth 1 -type f -name '*.tar.gz' -exec mv {} dist/archive/ \;
           test -n "$(find dist/archive -maxdepth 1 -type f -name '*.tar.gz' -print -quit)"
           tar -tzf dist/archive/*.tar.gz | sed -n '1,40p'
-          for f in bin/SciCatQml bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
+          for f in bin/SciCat bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
                    plugins/platforms/libqxcb.so qml/QtQuick/Controls/Material/qmldir; do
             tar -tzf dist/archive/*.tar.gz | grep -qE "^[^/]+/$f\$" || { echo "::error::missing $f in the archive"; exit 1; }
           done
@@ -218,10 +222,28 @@ jobs:
       - name: Upload RHEL 9 Linux archive
         uses: actions/upload-artifact@v4
         with:
-          name: SciCatQml-rhel9-linux-archive
+          name: SciCat-rhel9-linux-archive
           path: dist/archive/*.tar.gz
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
+
+      # last, as the archive is built from the qt6 packages: without them, the RPM has to bring its Qt and dnf has to
+      # find everything else; then the app and the xcb platform plugin must load the bundled Qt and nothing is missing
+      - name: Test installing the RPM
+        run: |
+          dnf -y remove 'qt6-*'
+          dnf -y install dist/*.rpm
+          test "$(readlink -f /usr/bin/SciCat)" = /opt/scicat/bin/SciCat
+          test -x /opt/scicat/libexec/scicat/scicat-cli
+          dnf -y --setopt=install_weak_deps=False install desktop-file-utils
+          desktop-file-validate /usr/share/applications/scicat.desktop
+          for f in bin/SciCat plugins/platforms/libqxcb.so; do
+            ldd "/opt/scicat/$f" | tee ldd.txt
+            if grep 'not found' ldd.txt; then echo "::error::$f has unresolved libraries"; exit 1; fi
+            if grep 'libQt6' ldd.txt | awk '{print $3}' | xargs -n1 realpath | grep -v '^/opt/scicat/lib/'; then
+              echo "::error::$f loads a Qt library from outside the package"; exit 1
+            fi
+          done
 
   # EL8 has no Qt >= 6.8 (its copr stops at 6.5), so the packages carry their own: the official Qt 6.8 LTS binaries,
   # built on RHEL 8.10 (from Qt 6.10 on they are built on RHEL 9 and need a newer glibc than EL8 has). Built on EL8,
@@ -280,7 +302,7 @@ jobs:
           cmake -S qml-ui -B build/qml-package -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$QT_ROOT/$QT_VERSION/gcc_64" \
-            -DCMAKE_INSTALL_PREFIX=/opt/scicat-qml \
+            -DCMAKE_INSTALL_PREFIX=/opt/scicat \
             -DSCICAT_QML_TESTS=OFF \
             -DSCICAT_QML_INSTALL_LAUNCHER=ON \
             -DSCICAT_BUNDLE_QT_RUNTIME=ON \
@@ -302,12 +324,14 @@ jobs:
           rpm -qpi dist/*.rpm
           rpm -qpl dist/*.rpm
           rpm -qpR dist/*.rpm
-          for f in bin/SciCatQml bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
+          for f in bin/SciCat bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
                    plugins/platforms/libqxcb.so qml/QtQuick/Controls/Material/qmldir; do
-            rpm -qpl dist/*.rpm | grep -qx "/opt/scicat-qml/$f" || { echo "::error::missing $f in the RPM"; exit 1; }
+            rpm -qpl dist/*.rpm | grep -qx "/opt/scicat/$f" || { echo "::error::missing $f in the RPM"; exit 1; }
           done
-          rpm -qpl dist/*.rpm | grep -qx '/usr/bin/SciCatQml'
-          rpm -qpl dist/*.rpm | grep -q '^/opt/scicat-qml/lib/libicuuc\.so' || { echo "::error::ICU not bundled"; exit 1; }
+          rpm -qpl dist/*.rpm | grep -qx '/usr/bin/SciCat'
+          rpm -qpl dist/*.rpm | grep -qx '/usr/share/applications/scicat.desktop'
+          rpm -qpl dist/*.rpm | grep -qx '/usr/share/icons/hicolor/scalable/apps/scicat.svg'
+          rpm -qpl dist/*.rpm | grep -q '^/opt/scicat/lib/libicuuc\.so' || { echo "::error::ICU not bundled"; exit 1; }
           if rpm -qpl dist/*.rpm | grep '^/usr/lib/\.build-id'; then
             echo "::error::the RPM contains build-id links"; exit 1
           fi
@@ -327,13 +351,15 @@ jobs:
       - name: Test installing the RPM
         run: |
           dnf -y install dist/*.rpm
-          test "$(readlink -f /usr/bin/SciCatQml)" = /opt/scicat-qml/bin/SciCatQml
-          test -x /opt/scicat-qml/libexec/scicat/scicat-cli
-          for f in bin/SciCatQml plugins/platforms/libqxcb.so; do
-            ldd "/opt/scicat-qml/$f" | tee ldd.txt
+          test "$(readlink -f /usr/bin/SciCat)" = /opt/scicat/bin/SciCat
+          test -x /opt/scicat/libexec/scicat/scicat-cli
+          dnf -y --setopt=install_weak_deps=False install desktop-file-utils
+          desktop-file-validate /usr/share/applications/scicat.desktop
+          for f in bin/SciCat plugins/platforms/libqxcb.so; do
+            ldd "/opt/scicat/$f" | tee ldd.txt
             if grep 'not found' ldd.txt; then echo "::error::$f has unresolved libraries"; exit 1; fi
             # ldd prints the RPATH form (bin/../lib/...), so compare the resolved paths
-            if grep 'libQt6' ldd.txt | awk '{print $3}' | xargs -n1 realpath | grep -v '^/opt/scicat-qml/lib/'; then
+            if grep 'libQt6' ldd.txt | awk '{print $3}' | xargs -n1 realpath | grep -v '^/opt/scicat/lib/'; then
               echo "::error::$f loads a Qt library from outside the package"; exit 1
             fi
           done
@@ -341,12 +367,12 @@ jobs:
       - name: Upload RHEL 8 package
         uses: actions/upload-artifact@v4
         with:
-          name: SciCatQml-rhel8-rpm
+          name: SciCat-rhel8-rpm
           path: dist/*.rpm
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
 
-      # relocatable archive, the same Qt as the RPM: unpack anywhere and run bin/SciCatQml (EL8 and EL9)
+      # relocatable archive, the same Qt as the RPM: unpack anywhere and run bin/SciCat (EL8 and EL9)
       - name: Configure Linux archive
         run: |
           cmake -S qml-ui -B build/qml-archive -G Ninja \
@@ -369,7 +395,7 @@ jobs:
           find build/qml-archive -maxdepth 1 -type f -name '*.tar.gz' -exec mv {} dist/archive/ \;
           test -n "$(find dist/archive -maxdepth 1 -type f -name '*.tar.gz' -print -quit)"
           tar -tzf dist/archive/*.tar.gz | sed -n '1,40p'
-          for f in bin/SciCatQml bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
+          for f in bin/SciCat bin/qt.conf libexec/scicat/scicat-cli lib/libQt6Quick.so.6 \
                    plugins/platforms/libqxcb.so qml/QtQuick/Controls/Material/qmldir; do
             tar -tzf dist/archive/*.tar.gz | grep -qE "^[^/]+/$f\$" || { echo "::error::missing $f in the archive"; exit 1; }
           done
@@ -378,7 +404,7 @@ jobs:
       - name: Upload RHEL 8 Linux archive
         uses: actions/upload-artifact@v4
         with:
-          name: SciCatQml-rhel8-linux-archive
+          name: SciCat-rhel8-linux-archive
           path: dist/archive/*.tar.gz
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
@@ -404,7 +430,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: SciCatQml-*
+          pattern: SciCat-*
           merge-multiple: true
 
       - name: Publish semantic release

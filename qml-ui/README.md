@@ -1,7 +1,7 @@
 # SciCat GUI in Qt Quick
 
 A rewrite in Qt Quick, with Qt Quick Controls in the Material style, of the Qt Widgets user interface that lived in
-`PSIArchiver/` (removed since; see the git history). The application is `SciCatQml`; `.github/workflows/release.yml`
+`PSIArchiver/` (removed since; see the git history). The application is `SciCat`; `.github/workflows/release.yml`
 in the repository root packages it for Enterprise Linux 8 and 9.
 
 What it does is the same as the Widgets GUI: sign in with a SciCat token, choose a pgroup, archive files through
@@ -17,7 +17,7 @@ scripted walks also need the private headers of Qt Quick, Python 3 and (the walk
 cmake -S qml-ui -B build-qml -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=<Qt 6 prefix>
 cmake --build build-qml
 ctest --test-dir build-qml --output-on-failure     # unit tests, scenarios and walks; without the walks: -E walk
-build-qml/src/app/SciCatQml.app/Contents/MacOS/SciCatQml      # macOS; elsewhere build-qml/src/app/SciCatQml
+build-qml/src/app/SciCat.app/Contents/MacOS/SciCat      # macOS; elsewhere build-qml/src/app/SciCat
 ```
 
 Started like this it talks to the real servers, with Production preselected on the sign-in page, as the
@@ -27,7 +27,7 @@ Widgets GUI does. To try it without any server, use the fake SciCat and the stan
 ```bash
 python3 tests/parity/fake_scicat.py 8771 &
 PATH="$PWD/tests/parity/bin:$PATH" SCICAT_QML_API=http://127.0.0.1:8771/api/ SCICAT_QML_SETTINGS=$PWD/build-qml/try.ini \
-  build-qml/src/app/SciCatQml.app/Contents/MacOS/SciCatQml
+  build-qml/src/app/SciCat.app/Contents/MacOS/SciCat
 ```
 
 `scicat-cli` is looked for when signing in: next to the application, in `../libexec/scicat`, then on `PATH`,

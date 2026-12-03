@@ -44,8 +44,8 @@ if(APPLE)
     )
     set_target_properties(scicat_qml PROPERTIES
         MACOSX_BUNDLE_ICON_FILE "SciCat.icns"
-        MACOSX_BUNDLE_BUNDLE_NAME "SciCat QML"
-        MACOSX_BUNDLE_GUI_IDENTIFIER "ch.psi.scicat.qml"
+        MACOSX_BUNDLE_BUNDLE_NAME "SciCat"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "ch.psi.scicat"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     )
@@ -60,7 +60,7 @@ else()
 endif()
 
 set_target_properties(scicat_qml PROPERTIES
-    OUTPUT_NAME "SciCatQml"
+    OUTPUT_NAME "SciCat"
 )
 
 target_link_libraries(scicat_qml
@@ -130,11 +130,18 @@ endif()
 set(SCICAT_CLI_TARGET scicat_qml)
 include("${PROJECT_SOURCE_DIR}/../cmake/SciCatCli.cmake")
 
-# Linux packages install under their own prefix (/opt/scicat-qml) and put a symlink on the PATH. The app resolves
+# Linux packages install under their own prefix (/opt/scicat) and put a symlink on the PATH. The app resolves
 # the symlink (/proc/self/exe), so it still finds the bundled scicat-cli in <prefix>/libexec/scicat.
 if(SCICAT_QML_INSTALL_LAUNCHER AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(scicat_launcher "${CMAKE_CURRENT_BINARY_DIR}/launcher/SciCatQml")
+    set(scicat_launcher "${CMAKE_CURRENT_BINARY_DIR}/launcher/SciCat")
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/launcher")
-    file(CREATE_LINK "${CMAKE_INSTALL_FULL_BINDIR}/SciCatQml" "${scicat_launcher}" SYMBOLIC)
+    file(CREATE_LINK "${CMAKE_INSTALL_FULL_BINDIR}/SciCat" "${scicat_launcher}" SYMBOLIC)
     install(FILES "${scicat_launcher}" DESTINATION /usr/bin)
+    # the application menu entry and its icon; the desktop file name is the app's desktopFileName (appmain.cpp), so
+    # Wayland shows this icon for the window too
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/scicat.desktop" DESTINATION /usr/share/applications)
+    install(FILES "${PROJECT_SOURCE_DIR}/resources/SciCat_logo_icon.svg"
+        DESTINATION /usr/share/icons/hicolor/scalable/apps
+        RENAME scicat.svg
+    )
 endif()

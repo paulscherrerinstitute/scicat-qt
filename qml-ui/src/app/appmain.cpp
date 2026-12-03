@@ -18,9 +18,12 @@ int runApplication(int argc, char *argv[], const std::function<void(QQmlApplicat
 {
     QGuiApplication app(argc, argv);
     QGuiApplication::setOrganizationName(QStringLiteral("PSI"));
-    QGuiApplication::setApplicationName(QStringLiteral("SciCatQml"));
+    // the settings keep their own store, PSI/SciCatQml (AppSettings), apart from the Widgets GUI's PSI/SciCat
+    QGuiApplication::setApplicationName(QStringLiteral("SciCat"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("SciCat"));
     QGuiApplication::setApplicationVersion(QStringLiteral(SCICAT_VERSION));
+    // the menu entry the Linux packages install (packaging/scicat.desktop); Wayland takes the window's icon from it
+    QGuiApplication::setDesktopFileName(QStringLiteral("scicat"));
 #ifndef Q_OS_MACOS
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/SciCat/App/icons/scicat-logo.svg")));
 #endif

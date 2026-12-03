@@ -27,7 +27,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
 qt_standard_project_setup(REQUIRES 6.8)
 
 option(SCICAT_QML_TESTS "Build the tests of the Qt Quick GUI" ON)
-option(SCICAT_QML_INSTALL_LAUNCHER "Linux: also install a /usr/bin/SciCatQml symlink to the installed app" OFF)
+option(SCICAT_QML_INSTALL_LAUNCHER "Linux: also install a /usr/bin/SciCat symlink, a menu entry and its icon" OFF)
 # Linux: a relocatable archive (bin/, lib/, plugins/, qml/, libexec/) that carries its own Qt, as the Widgets app does
 option(SCICAT_BUNDLE_QT_RUNTIME "Linux: install the Qt libraries, plugins and QML modules together with the app" OFF)
 set(SCICAT_BUNDLED_QT_LIBRARY_DIR "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}" CACHE PATH "Qt library directory to bundle")
@@ -51,12 +51,13 @@ if(SCICAT_QML_TESTS)
     add_subdirectory(tests)
 endif()
 
-# RPM against the distribution's Qt (EL9 ships Qt >= 6.8); named scicat-qml so it installs beside the Widgets "scicat"
+# RPM; named scicat like the Widgets package it replaces, so dnf upgrades an installed Widgets GUI to this one. The
+# release RPMs bundle Qt (SCICAT_BUNDLE_QT_RUNTIME=ON), see below.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(CPACK_PACKAGE_NAME "scicat-qml")
+    set(CPACK_PACKAGE_NAME "scicat")
     set(CPACK_PACKAGE_VENDOR "Paul Scherrer Institute")
     set(CPACK_PACKAGE_CONTACT "Paul Scherrer Institute")
-    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "SciCat GUI for archiving and retrieving data (Qt Quick)")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "SciCat GUI for archiving and retrieving data")
     set(CPACK_PACKAGE_VERSION "${SCICAT_VERSION}")
     set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${SCICAT_PACKAGE_SUFFIX}")
     set(CPACK_GENERATOR "${SCICAT_PACKAGE_GENERATORS}")
@@ -65,17 +66,29 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CPACK_RPM_FILE_NAME "RPM-DEFAULT")
     set(CPACK_RPM_PACKAGE_RELEASE "${SCICAT_PACKAGE_RELEASE}")
     set(CPACK_RPM_PACKAGE_AUTOREQ ON)
-    # no /usr/lib/.build-id links: the bundled scicat-cli is the same binary as in the Widgets "scicat" RPM, so both
+    # the menu entry and icon (SCICAT_QML_INSTALL_LAUNCHER) go into folders that other packages own
+    set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
+        /usr/share/applications /usr/share/icons /usr/share/icons/hicolor /usr/share/icons/hicolor/scalable
+        /usr/share/icons/hicolor/scalable/apps)
+    # no /usr/lib/.build-id links: the bundled scicat-cli can be the same binary as in the scicat-cli RPM, so both
     # packages would own the same link (pointing to different places) and could not be installed together
     set(scicat_rpm_defines "%define _build_id_links none")
     if(SCICAT_BUNDLE_QT_RUNTIME)
-        # Qt (and its ICU) comes with the package (EL8, which has no Qt >= 6.8): neither require it from the system
-        # nor offer the bundled copies to other packages
+        # Qt (and the ICU of the official Qt binaries, when bundled) comes with the package: neither require it from
+        # the system nor offer the bundled copies to other packages. The release RPMs do this on EL9 too, where EPEL
+        # has a Qt >= 6.8: the code qmlcachegen compiles uses Qt's private API, so an RPM against the system Qt
+        # requires exactly the Qt minor it was built with and breaks when the distribution updates Qt.
+        if(SCICAT_BUNDLED_QT_LIBRARY_PATTERNS MATCHES "libicu")
+            set(scicat_bundled_libs "Qt6.*|icu.*")
+        else()
+            set(scicat_bundled_libs "Qt6.*")
+        endif()
         string(APPEND scicat_rpm_defines
-            "\n%global __requires_exclude ^lib(Qt6.*|icu.*)\\\\.so.*$"
+            "\n%global __requires_exclude ^lib(${scicat_bundled_libs})\\\\.so.*$"
             "\n%global __provides_exclude_from ^${CMAKE_INSTALL_PREFIX}/(lib|plugins|qml)/.*$")
     else()
-        # the QML modules (QtQuick.Controls, Dialogs, ...) are loaded at run time, so automatic requirements miss them
+        # the QML modules (QtQuick.Controls, Dialogs, ...) are loaded at run time, so automatic requirements miss them.
+        # The automatic ones also pin the Qt minor of the build (libQt6Qml.so.6(Qt_6.x_PRIVATE_API)), see above.
         set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtdeclarative >= 6.8, qt6-qtsvg")
     endif()
     set(CPACK_RPM_SPEC_MORE_DEFINE "${scicat_rpm_defines}")
