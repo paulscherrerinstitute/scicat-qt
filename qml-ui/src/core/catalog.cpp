@@ -10,6 +10,13 @@ QDateTime parseTime(const QJsonValue &value)
 {
     return QDateTime::fromString(value.toString(), Qt::ISODateWithMs);
 }
+
+// a pgroup (p12345) or an a-group (a12345): p or a, then five or six digits
+bool isPgroupName(const QString &group)
+{
+    static const QRegularExpression pattern(QStringLiteral("^[pa]\\d{5,6}$"));
+    return pattern.match(group).hasMatch();
+}
 } // namespace
 
 AuthState parseWhoami(int httpStatus, const QJsonDocument &answer, UserInfo *user)
@@ -25,9 +32,13 @@ AuthState parseWhoami(int httpStatus, const QJsonDocument &answer, UserInfo *use
         user->username = info.value(QLatin1String("username")).toString();
         user->email = info.value(QLatin1String("email")).toString();
         user->groups.clear();
+        // only the pgroups and the a-groups; the other groups of the account are not owner groups
         const QJsonArray groups = info.value(QLatin1String("currentGroups")).toArray();
-        for (const QJsonValue &group : groups)
-            user->groups << group.toString();
+        for (const QJsonValue &group : groups) {
+            const QString name = group.toString();
+            if (isPgroupName(name))
+                user->groups << name;
+        }
     }
     return AuthState::Valid;
 }
@@ -53,9 +64,7 @@ PgroupProblem checkPgroup(const QString &pgroup, const QStringList &userGroups)
 {
     if (pgroup.isEmpty())
         return PgroupProblem::Empty;
-    const bool lengthFits = pgroup.size() == 6 || pgroup.size() == 7;
-    const bool prefixFits = pgroup.startsWith(QLatin1Char('p')) || pgroup.startsWith(QLatin1Char('a'));
-    if (!lengthFits || !prefixFits)
+    if (!isPgroupName(pgroup))
         return PgroupProblem::Malformed;
     if (!userGroups.contains(pgroup))
         return PgroupProblem::NotMember;

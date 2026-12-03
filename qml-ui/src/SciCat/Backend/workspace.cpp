@@ -97,7 +97,7 @@ QString Workspace::problemWith(const QString &group) const
     case PgroupProblem::Empty:
         return tr("Enter a pgroup.");
     case PgroupProblem::Malformed:
-        return tr("A pgroup looks like p12345: p or a, then five or six characters.");
+        return tr("A pgroup looks like p12345: p or a, then five or six digits.");
     case PgroupProblem::NotMember:
         return tr("You are not a member of %1, so SciCat will not let you use it.").arg(group.trimmed());
     case PgroupProblem::None:
