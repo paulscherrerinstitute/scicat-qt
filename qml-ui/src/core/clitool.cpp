@@ -38,6 +38,8 @@ QStringList retrieveArguments(int serverId, const QString &pid, const QString &t
     arguments << Servers::at(serverId).cliArguments;
     arguments << QStringLiteral("--dataset") << pid;
     arguments << QStringLiteral("--token") << token;
+    // the copy is not verified against the dataset's checksums
+    arguments << QStringLiteral("--nochksum");
     arguments << QStringLiteral("--retrieve") << targetFolder;
     return arguments;
 }

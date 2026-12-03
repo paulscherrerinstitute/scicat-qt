@@ -94,6 +94,7 @@
         "20.500.11935/8e4c951e-84bc-566e-8cc4-ab63a572da48",
         "--token",
         "good",
+        "--nochksum",
         "--retrieve",
         "${OUT}/copies"
       ]

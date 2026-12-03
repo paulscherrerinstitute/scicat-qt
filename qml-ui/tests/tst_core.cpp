@@ -337,9 +337,9 @@ void CoreTest::cliArguments()
              QStringList({"datasetIngestor", "--ingest", "--devenv"}));
     // DatasetRetriever::start() of the Widgets GUI
     QCOMPARE(retrieveArguments(1, QStringLiteral("20.500/a"), QStringLiteral("tok"), QStringLiteral("/out dir")),
-             QStringList({"datasetRetriever", "--testenv", "--dataset", "20.500/a", "--token", "tok", "--retrieve", "/out dir"}));
+             QStringList({"datasetRetriever", "--testenv", "--dataset", "20.500/a", "--token", "tok", "--nochksum", "--retrieve", "/out dir"}));
     QCOMPARE(displayCommand(QStringLiteral("scicat-cli"), retrieveArguments(0, QStringLiteral("p"), QStringLiteral("secret"), QStringLiteral("/out dir"))),
-             QStringLiteral("scicat-cli datasetRetriever --dataset p --token <hidden> --retrieve \"/out dir\""));
+             QStringLiteral("scicat-cli datasetRetriever --dataset p --token <hidden> --nochksum --retrieve \"/out dir\""));
 }
 
 void CoreTest::settings()
