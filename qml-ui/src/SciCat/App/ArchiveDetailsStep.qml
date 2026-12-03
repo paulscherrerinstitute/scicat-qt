@@ -41,7 +41,6 @@ ScrollPage {
     // platforms, so "Next" has to ask for it.
     function commitPending() {
         nameField.commit()
-        ownerField.commit()
         ownerEmailField.commit()
         principalInvestigatorField.commit()
         proposalIdField.commit()
@@ -382,15 +381,16 @@ ScrollPage {
                     Layout.maximumWidth: Theme.formWidth
                     label: qsTr("Owner")
                     problem: step.draft.ownerProblem
+                    help: qsTr("Your user ID.")
 
-                    StoredTextField {
+                    AppTextField {
                         id: ownerField
 
                         Layout.fillWidth: true
                         objectName: "ownerName"
-                        stored: step.draft.owner
+                        text: step.draft.owner
+                        readOnly: true
                         Accessible.name: qsTr("Owner")
-                        onCommitted: text => step.draft.owner = text
                     }
                 }
                 FormField {

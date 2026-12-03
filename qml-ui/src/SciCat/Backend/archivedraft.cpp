@@ -53,8 +53,7 @@ ArchiveDraft::ArchiveDraft(ApiClient *api, Session *session, Workspace *workspac
     connect(workspace, &Workspace::pgroupChanged, this, &ArchiveDraft::forgetOwnership);
     connect(workspace, &Workspace::proposalChanged, this, &ArchiveDraft::forgetOwnership);
     connect(workspace, &Workspace::piChanged, this, [this] {
-        // the owner follows the PI's name, the two addresses follow the PI's email
-        m_ownerTyped = QString();
+        // the two addresses follow the PI's email
         m_ownerEmailTyped = QString();
         m_principalInvestigatorTyped = QString();
         emit ownershipChanged();
@@ -143,15 +142,9 @@ void ArchiveDraft::setInvestigator(const QString &investigator)
 
 QString ArchiveDraft::owner() const
 {
-    return m_ownerTyped.isNull() ? m_workspace->owner() : m_ownerTyped;
-}
-
-void ArchiveDraft::setOwner(const QString &owner)
-{
-    if (owner == this->owner())
-        return;
-    m_ownerTyped = owner.isNull() ? QStringLiteral("") : owner;
-    emit ownershipChanged();
+    // the unique user id of the signed-in user, not the PI's name: the archive system builds the source prefix of
+    // decentral data (${sourcePath}/${owner}/archive/...) from it
+    return m_session->username();
 }
 
 QString ArchiveDraft::ownerEmail() const
@@ -214,7 +207,6 @@ void ArchiveDraft::setProposalId(const QString &id)
 
 void ArchiveDraft::forgetOwnership()
 {
-    m_ownerTyped = QString();
     m_ownerEmailTyped = QString();
     m_ownerGroupTyped = QString();
     m_principalInvestigatorTyped = QString();
