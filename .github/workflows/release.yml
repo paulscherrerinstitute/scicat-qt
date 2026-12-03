@@ -237,8 +237,10 @@ jobs:
           test -x /opt/scicat/libexec/scicat/scicat-cli
           dnf -y --setopt=install_weak_deps=False install desktop-file-utils
           desktop-file-validate /usr/share/applications/scicat.desktop
+          # EPEL's plugins carry no RUNPATH: in the app they find the bundled Qt through the app's DT_RPATH, which
+          # ldd on a plugin alone does not apply, so lib/ goes on the library path (the app's DT_RPATH still wins)
           for f in bin/SciCat plugins/platforms/libqxcb.so; do
-            ldd "/opt/scicat/$f" | tee ldd.txt
+            LD_LIBRARY_PATH=/opt/scicat/lib ldd "/opt/scicat/$f" | tee ldd.txt
             if grep 'not found' ldd.txt; then echo "::error::$f has unresolved libraries"; exit 1; fi
             if grep 'libQt6' ldd.txt | awk '{print $3}' | xargs -n1 realpath | grep -v '^/opt/scicat/lib/'; then
               echo "::error::$f loads a Qt library from outside the package"; exit 1
