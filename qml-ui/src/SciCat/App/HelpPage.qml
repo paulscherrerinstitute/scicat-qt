@@ -27,7 +27,7 @@ ScrollPage {
 
                 Repeater {
                     model: [
-                        qsTr("On Overview, choose the pgroup. Its proposal fills in the owner and the principal investigator."),
+                        qsTr("On Overview, choose the pgroup. Its proposal fills in the principal investigator; the owner is your user id."),
                         qsTr("On Archive, add the folders and files of one dataset. Up to 150,000 files fit in a dataset."),
                         qsTr("Give the dataset a name, say whether it is raw or derived data, and add scientific metadata."),
                         qsTr("Check the summary and send it. scicat-cli registers the dataset in SciCat and asks the archive to store the files on tape."),

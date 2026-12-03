@@ -61,7 +61,7 @@
         "inputDatasets": [],
         "instrument": "/PSI/SLS/TOMCAT",
         "investigator": "jdoe@example.org",
-        "owner": "Jane Doe",
+        "owner": "jdoe",
         "ownerEmail": "jane.doe@example.org",
         "ownerGroup": "p12345",
         "proposalId": "20.500.11935/0228e981-b524-56b5-8723-78c4772",
