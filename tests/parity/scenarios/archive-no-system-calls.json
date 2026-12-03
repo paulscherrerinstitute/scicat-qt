@@ -38,7 +38,7 @@
           "creationLocation": "/PSI/SLS/TOMCAT",
           "datasetName": "notes",
           "description": "",
-          "owner": "Jane Doe",
+          "owner": "jdoe",
           "ownerEmail": "jane.doe@example.org",
           "ownerGroup": "p12345",
           "principalInvestigator": "jane.doe@example.org",

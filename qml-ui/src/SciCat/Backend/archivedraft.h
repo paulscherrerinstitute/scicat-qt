@@ -38,9 +38,10 @@ class ArchiveDraft : public QObject
     Q_PROPERTY(QString creationLocation READ creationLocation WRITE setCreationLocation NOTIFY detailsChanged)
     Q_PROPERTY(QString investigator READ investigator WRITE setInvestigator NOTIFY detailsChanged)
     Q_PROPERTY(QString usedSoftware READ usedSoftware WRITE setUsedSoftware NOTIFY detailsChanged)
-    // Who the dataset belongs to. Filled in from the proposal; each can be changed for one dataset, as in the
-    // Widgets GUI. An emptied owner email or principal investigator goes back to what the proposal gives.
-    Q_PROPERTY(QString owner READ owner WRITE setOwner NOTIFY ownershipChanged)
+    // Who the dataset belongs to. The owner is the signed-in user's id and cannot be changed; the rest is filled in
+    // from the proposal and each can be changed for one dataset, as in the Widgets GUI. An emptied owner email or
+    // principal investigator goes back to what the proposal gives.
+    Q_PROPERTY(QString owner READ owner NOTIFY ownershipChanged)
     Q_PROPERTY(QString ownerEmail READ ownerEmail WRITE setOwnerEmail NOTIFY ownershipChanged)
     Q_PROPERTY(QString ownerGroup READ ownerGroup WRITE setOwnerGroup NOTIFY ownershipChanged)
     Q_PROPERTY(QString principalInvestigator READ principalInvestigator WRITE setPrincipalInvestigator NOTIFY ownershipChanged)
@@ -91,7 +92,6 @@ public:
     QString usedSoftware() const { return m_usedSoftware; }
     void setUsedSoftware(const QString &software);
     QString owner() const;
-    void setOwner(const QString &owner);
     QString ownerEmail() const;
     void setOwnerEmail(const QString &email);
     QString ownerGroup() const;
@@ -186,7 +186,6 @@ private:
     QString m_autoInvestigator;
     QString m_autoLocation;
     // what was typed over the values of the proposal; a null string means "as the proposal says"
-    QString m_ownerTyped;
     QString m_ownerEmailTyped;
     QString m_ownerGroupTyped;
     QString m_principalInvestigatorTyped;

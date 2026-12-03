@@ -57,7 +57,7 @@
           "creationLocation": "/PSI/SLS/TOMCAT",
           "datasetName": "scan_0001",
           "description": "",
-          "owner": "Jane Doe",
+          "owner": "jdoe",
           "ownerEmail": "jane.doe@example.org",
           "ownerGroup": "p12345",
           "principalInvestigator": "jane.doe@example.org",

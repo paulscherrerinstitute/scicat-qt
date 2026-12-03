@@ -474,7 +474,7 @@ void BackendTest::draftValidationAndSnapshot()
     const scicat::DatasetDraft snapshot = draft->snapshot();
     const QJsonObject metadata = scicat::metadataJson(snapshot, scicat::commonSourceFolder(snapshot.paths));
     const QJsonObject expected = QJsonDocument::fromJson(QStringLiteral(R"({
-        "sourceFolder": "%1", "owner": "Jane Doe", "ownerGroup": "p12345", "ownerEmail": "jane@example.org", "description": "",
+        "sourceFolder": "%1", "owner": "jdoe", "ownerGroup": "p12345", "ownerEmail": "jane@example.org", "description": "",
         "datasetName": "my_demo_run", "proposalId": "20.500/prop", "principalInvestigator": "jane@example.org",
         "creationLocation": "/PSI/SLS/TOMCAT2", "type": "raw",
         "scientificMetadata": {"energy": 12.4, "sample": {"description": "", "name": "", "principalInvestigator": ""}}})")
@@ -968,24 +968,23 @@ void BackendTest::ownerFieldsFollowTheProposalUntilTyped()
     draft->files()->addPaths({file.fileName()});
     draft->setStep(ArchiveDraft::DetailsStep);
 
-    // as the proposal says
-    QCOMPARE(draft->owner(), QStringLiteral("Jane Doe"));
+    // the signed-in user's id, the rest as the proposal says
+    QCOMPARE(draft->owner(), QStringLiteral("jdoe"));
     QCOMPARE(draft->ownerEmail(), QStringLiteral("jane@example.org"));
     QCOMPARE(draft->ownerGroup(), QStringLiteral("p12345"));
     QCOMPARE(draft->principalInvestigator(), QStringLiteral("jane@example.org"));
     QCOMPARE(draft->proposalId(), QStringLiteral("20.500/prop"));
     QVERIFY(draft->checkStep(ArchiveDraft::DetailsStep));
 
-    // typed over
+    // typed over; the owner is not one of them
     QSignalSpy changed(draft, &ArchiveDraft::ownershipChanged);
-    draft->setOwner(QStringLiteral("Ada Lovelace"));
     draft->setOwnerEmail(QStringLiteral(" ada@example.org "));
     draft->setOwnerGroup(QStringLiteral("p22222"));
     draft->setPrincipalInvestigator(QStringLiteral("Charles Babbage"));
     draft->setProposalId(QStringLiteral(" 20.500/other "));
-    QCOMPARE(changed.count(), 5);
+    QCOMPARE(changed.count(), 4);
     scicat::DatasetDraft snapshot = draft->snapshot();
-    QCOMPARE(snapshot.owner, QStringLiteral("Ada Lovelace"));
+    QCOMPARE(snapshot.owner, QStringLiteral("jdoe"));
     QCOMPARE(snapshot.ownerEmail, QStringLiteral("ada@example.org"));
     QCOMPARE(snapshot.ownerGroup, QStringLiteral("p22222"));
     QCOMPARE(snapshot.principalInvestigator, QStringLiteral("Charles Babbage"));
@@ -1003,16 +1002,13 @@ void BackendTest::ownerFieldsFollowTheProposalUntilTyped()
     QCOMPARE(draft->proposalId(), QString());
     QVERIFY(!scicat::metadataJson(draft->snapshot(), QStringLiteral("/x")).contains(QStringLiteral("proposalId")));
 
-    // the three checks
+    // the checks
+    QCOMPARE(draft->ownerProblem(), QString());
     draft->setOwnerEmail(QStringLiteral("not an address"));
     QVERIFY(!draft->ownerEmailProblem().isEmpty());
     QVERIFY(!draft->checkStep(ArchiveDraft::DetailsStep));
     draft->setOwnerEmail(QStringLiteral("ada@example.org"));
     QCOMPARE(draft->ownerEmailProblem(), QString());
-    draft->setOwner(QStringLiteral(" "));
-    QVERIFY(!draft->ownerProblem().isEmpty());
-    QVERIFY(!draft->checkStep(ArchiveDraft::DetailsStep));
-    draft->setOwner(QStringLiteral("Ada Lovelace"));
     draft->setOwnerGroup(QStringLiteral("p99999"));
     QVERIFY(!draft->ownerGroupProblem().isEmpty());
     QVERIFY(!draft->checkStep(ArchiveDraft::DetailsStep));
@@ -1022,15 +1018,14 @@ void BackendTest::ownerFieldsFollowTheProposalUntilTyped()
 
     // a dataset with the same details keeps what was typed, a fresh one and another pgroup start from the proposal
     draft->startNew(true);
-    QCOMPARE(draft->owner(), QStringLiteral("Ada Lovelace"));
+    QCOMPARE(draft->ownerEmail(), QStringLiteral("ada@example.org"));
     draft->startNew(false);
-    QCOMPARE(draft->owner(), QStringLiteral("Jane Doe"));
+    QCOMPARE(draft->owner(), QStringLiteral("jdoe"));
     QCOMPARE(draft->ownerEmail(), QStringLiteral("jane@example.org"));
     QCOMPARE(draft->proposalId(), QStringLiteral("20.500/prop"));
-    draft->setOwner(QStringLiteral("Ada Lovelace"));
     draft->setOwnerGroup(QStringLiteral("p12345"));
     openGroup(QStringLiteral("p22222"));
-    QCOMPARE(draft->owner(), QStringLiteral(" "));
+    QCOMPARE(draft->owner(), QStringLiteral("jdoe"));
     QCOMPARE(draft->ownerGroup(), QStringLiteral("p22222"));
     QCOMPARE(draft->proposalId(), QString());
 }
@@ -1073,7 +1068,7 @@ void BackendTest::typedPiEmailHasToBeAnAddress()
     QVERIFY(workspace->piEmailValid());
     QVERIFY(workspace->piComplete());
     QCOMPARE(m_backend->archive()->ownerEmail(), QStringLiteral("ada@example.org"));
-    QCOMPARE(m_backend->archive()->owner(), QStringLiteral("Ada Lovelace"));
+    QCOMPARE(m_backend->archive()->owner(), QStringLiteral("jdoe"));
 }
 
 QTEST_GUILESS_MAIN(BackendTest)
