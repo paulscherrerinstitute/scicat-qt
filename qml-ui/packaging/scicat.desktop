@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SciCat
+Comment=Archive data to and retrieve it from the SciCat data catalogue
+Exec=SciCat
+Icon=scicat
+Terminal=false
+Categories=Office;

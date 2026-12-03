@@ -24,11 +24,13 @@ The release packages bundle it.
 `.github/workflows/release.yml` builds, for Enterprise Linux 8 and 9 (x86_64), an RPM and a relocatable `.tar.gz`
 archive:
 
-- The RPM `scicat-qml` installs to `/opt/scicat-qml` and links `/usr/bin/SciCatQml`. On EL9 it uses the
-  distribution's Qt (6.8 or newer); EL8 has no such Qt, so its RPM carries the official Qt 6.8 binaries.
-  Install it with `dnf` so the remaining dependencies are resolved: `sudo dnf install ./scicat-qml-*.rpm`.
+- The RPM `scicat` installs to `/opt/scicat` and links `/usr/bin/SciCat`. It carries its own Qt, so
+  updates of the system's Qt neither break it nor are held back by it: on EL9 the Qt of EPEL it was built with, on
+  EL8 (which has no Qt >= 6.8) the official Qt 6.8 binaries. The other libraries come from the system; on EL9 dnf
+  may need EPEL for some of them. It also adds a "SciCat" entry with its icon to the application menu.
+  Install it with `dnf` so the remaining dependencies are resolved: `sudo dnf install ./scicat-*.rpm`.
 - The archive carries its own Qt and needs no root: unpack it anywhere (e.g. a module prefix) and run
-  `bin/SciCatQml`.
+  `bin/SciCat`.
 
 The workflow runs on pull requests, pushes to `main`/`master` and manual dispatches. Versions are resolved by
 semantic-release from [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) since the latest
