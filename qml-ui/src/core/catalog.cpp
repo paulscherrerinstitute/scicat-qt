@@ -11,10 +11,10 @@ QDateTime parseTime(const QJsonValue &value)
     return QDateTime::fromString(value.toString(), Qt::ISODateWithMs);
 }
 
-// a pgroup (p12345) or an a-group (a12345): p or a, then five or six digits
+// a pgroup (p12345) or an a-group (a-12345, also a12345): p, a- or a, then five or six digits
 bool isPgroupName(const QString &group)
 {
-    static const QRegularExpression pattern(QStringLiteral("^[pa]\\d{5,6}$"));
+    static const QRegularExpression pattern(QStringLiteral("^(p|a-?)\\d{5,6}$"));
     return pattern.match(group).hasMatch();
 }
 } // namespace
