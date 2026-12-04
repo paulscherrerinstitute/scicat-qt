@@ -3,7 +3,7 @@
   "expect": {
     "messages": {
       "banners": [
-        "A pgroup looks like p12345: p or a, then five or six characters.",
+        "A pgroup looks like p12345 or a-12345: p or a-, then five or six digits.",
         "You are not a member of p99999, so SciCat will not let you use it."
       ],
       "dialogs": []

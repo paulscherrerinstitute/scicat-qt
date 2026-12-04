@@ -100,8 +100,13 @@ void CoreTest::pgroup_data()
     QTest::newRow("too short") << QStringLiteral("p123") << int(PgroupProblem::Malformed);
     QTest::newRow("wrong prefix") << QStringLiteral("x12345") << int(PgroupProblem::Malformed);
     QTest::newRow("too long") << QStringLiteral("p1234567") << int(PgroupProblem::Malformed);
+    QTest::newRow("not digits") << QStringLiteral("p1234x") << int(PgroupProblem::Malformed);
+    QTest::newRow("capital prefix") << QStringLiteral("P12345") << int(PgroupProblem::Malformed);
+    QTest::newRow("agroup, dash without digits") << QStringLiteral("a-1234x") << int(PgroupProblem::Malformed);
+    QTest::newRow("pgroup with a dash") << QStringLiteral("p-12345") << int(PgroupProblem::Malformed);
     QTest::newRow("member") << QStringLiteral("p12345") << int(PgroupProblem::None);
-    QTest::newRow("agroup, seven characters") << QStringLiteral("a-12345") << int(PgroupProblem::None);
+    QTest::newRow("agroup with a dash") << QStringLiteral("a-12345") << int(PgroupProblem::None);
+    QTest::newRow("agroup, six digits") << QStringLiteral("a123456") << int(PgroupProblem::None);
     QTest::newRow("not a member") << QStringLiteral("p99999") << int(PgroupProblem::NotMember);
 }
 
@@ -109,7 +114,7 @@ void CoreTest::pgroup()
 {
     QFETCH(QString, group);
     QFETCH(int, problem);
-    QCOMPARE(int(checkPgroup(group, {QStringLiteral("p12345"), QStringLiteral("a-12345")})), problem);
+    QCOMPARE(int(checkPgroup(group, {QStringLiteral("p12345"), QStringLiteral("a-12345"), QStringLiteral("a123456")})), problem);
 }
 
 void CoreTest::whoami()
@@ -126,6 +131,11 @@ void CoreTest::whoami()
     QCOMPARE(user.username, QStringLiteral("jdoe"));
     QCOMPARE(user.email, QStringLiteral("j@x.ch"));
     QCOMPARE(user.groups, QStringList({QStringLiteral("p12345"), QStringLiteral("p22222")}));
+    // only the pgroups and a-groups: p, a- or a, then five or six digits
+    UserInfo member;
+    QCOMPARE(parseWhoami(200, QJsonDocument::fromJson(R"({"username":"jdoe","currentGroups":["unx-sls","p12345","a1234","P12345","p1234x","pa12345","p1234567","a-12345","a987654"]})"), &member),
+             AuthState::Valid);
+    QCOMPARE(member.groups, QStringList({QStringLiteral("p12345"), QStringLiteral("a-12345"), QStringLiteral("a987654")}));
 
     // User::requestIdentityMail() of the Widgets GUI: the first address of the identity profile, asked for by user ID
     QCOMPARE(userIdentityEndpoint(user.id), QStringLiteral("users/65f0%20a%2Fb/userIdentity"));
