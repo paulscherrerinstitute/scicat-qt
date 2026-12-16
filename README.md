@@ -28,7 +28,7 @@ archive:
   updates of the system's Qt neither break it nor are held back by it: on EL9 the Qt of EPEL it was built with, on
   EL8 (which has no Qt >= 6.8) the official Qt 6.8 binaries. The other libraries come from the system; on EL9 dnf
   may need EPEL for some of them. It also adds a "SciCat" entry with its icon to the application menu.
-  Install it with `dnf` so the remaining dependencies are resolved: `sudo dnf install ./scicat-*.rpm`.
+  Install it with `dnf` so the remaining dependencies are resolved: `sudo dnf install ./scicat-qt-*.rpm`.
 - The archive carries its own Qt and needs no root: unpack it anywhere (e.g. a module prefix) and run
   `bin/SciCat`.
 
