@@ -187,7 +187,7 @@ jobs:
       - name: Upload RHEL 9 package
         uses: actions/upload-artifact@v4
         with:
-          name: SciCat-rhel9-rpm
+          name: scicat-qt-rhel9-rpm
           path: dist/*.rpm
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
@@ -222,7 +222,7 @@ jobs:
       - name: Upload RHEL 9 Linux archive
         uses: actions/upload-artifact@v4
         with:
-          name: SciCat-rhel9-linux-archive
+          name: scicat-qt-rhel9-linux-archive
           path: dist/archive/*.tar.gz
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
@@ -369,7 +369,7 @@ jobs:
       - name: Upload RHEL 8 package
         uses: actions/upload-artifact@v4
         with:
-          name: SciCat-rhel8-rpm
+          name: scicat-qt-rhel8-rpm
           path: dist/*.rpm
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
@@ -406,7 +406,7 @@ jobs:
       - name: Upload RHEL 8 Linux archive
         uses: actions/upload-artifact@v4
         with:
-          name: SciCat-rhel8-linux-archive
+          name: scicat-qt-rhel8-linux-archive
           path: dist/archive/*.tar.gz
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
@@ -432,7 +432,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: SciCat-*
+          pattern: scicat-qt-*
           merge-multiple: true
 
       - name: Publish semantic release
